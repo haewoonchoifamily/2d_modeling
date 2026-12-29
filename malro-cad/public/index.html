@@ -1,0 +1,1542 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<title>말로 CAD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: drafting desk — instruction column on the left, model space filling the rest, title block pinned to the sheet corner */
+:root {
+  --bg: #e9eeed;
+  --panel: #f8faf9;
+  --sheet: #fbfcfb;
+  --ink: #1b2830;
+  --ink-2: #4c5c65;
+  --muted: #64737a;
+  --rule: #cdd7d5;
+  --grid: #e3e9e8;
+  --grid-major: #cfd9d7;
+  --accent: #0a6c7d;
+  --accent-ink: #ffffff;
+  --accent-soft: #d8ebee;
+  --dim: #0a6c7d;
+  --center: #b0512a;
+  --warn: #a4381c;
+  --ok: #2f7d4f;
+  --font-ui: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1518; --panel: #141d21; --sheet: #111a1e; --ink: #d9e5e8; --ink-2: #93a6ad; --muted: #8a9ca3;
+    --rule: #26353b; --grid: #172227; --grid-major: #1f2e34; --accent: #4fbfd0; --accent-ink: #062a31;
+    --accent-soft: #163a41; --dim: #5cc6d6; --center: #e48c62; --warn: #f08b6b; --ok: #6cc893; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1518; --panel: #141d21; --sheet: #111a1e; --ink: #d9e5e8; --ink-2: #93a6ad; --muted: #8a9ca3;
+  --rule: #26353b; --grid: #172227; --grid-major: #1f2e34; --accent: #4fbfd0; --accent-ink: #062a31;
+  --accent-soft: #163a41; --dim: #5cc6d6; --center: #e48c62; --warn: #f08b6b; --ok: #6cc893; color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; line-height: 1.5; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button, textarea, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { display: grid; grid-template-columns: 380px minmax(0, 1fr); height: 100%; }
+
+/* ---------- sidebar ---------- */
+.side { background: var(--panel); border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; overflow-y: auto;
+  padding-block: 20px; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: 20px; gap: 18px; }
+.side > * { flex-shrink: 0; }
+.brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.brand h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.brand h1 span { color: var(--accent); }
+.brand p { margin: 0; color: var(--muted); font-size: 13px; }
+
+.label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+.seg { display: inline-grid; grid-auto-flow: column; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.seg button { background: none; border: 0; padding: 6px 12px; font-size: 13px; cursor: pointer; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.seg button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Claude 계정 연결 카드 */
+.acct { border: 1px solid var(--rule); border-radius: 10px; background: var(--sheet); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.acct-head { display: flex; align-items: flex-start; gap: 10px; }
+.acct .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; margin-top: 5px; }
+.acct[data-state="ready"] .dot { background: var(--ok); }
+.acct[data-state="needs-consent"] .dot { background: var(--accent); }
+.acct[data-state="needs-login"] .dot, .acct[data-state="outside"] .dot, .acct[data-state="denied"] .dot { background: var(--warn); }
+.acct[data-state="needs-login"], .acct[data-state="outside"], .acct[data-state="denied"] { border-color: color-mix(in srgb, var(--warn) 45%, var(--rule)); }
+.acct-title { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.acct-sub { font-size: 12.5px; color: var(--muted); }
+.acct ol { margin: 0; padding-left: 20px; font-size: 12.5px; color: var(--ink-2); display: grid; gap: 3px; }
+.acct a.btn { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; }
+.acct a.btn.primary { color: var(--accent-ink); }
+.acct.flash { animation: flash 1.2s ease-out 1; }
+@keyframes flash { 0% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 40%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .acct.flash { animation: none; } }
+
+/* 로그인 옵션 창 */
+dialog.login { border: 1px solid var(--rule); border-radius: 12px; background: var(--panel); color: var(--ink); padding: 0;
+  width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; box-shadow: 0 18px 48px rgba(0,0,0,.25); }
+dialog.login::backdrop { background: rgba(10, 20, 24, .45); }
+.dlg { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dlg-head h2 { margin: 0; font-size: 17px; }
+.dlg-close { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
+.dlg-close:hover { background: var(--sheet); color: var(--ink); }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.tabs button { border: 0; background: none; padding: 8px 10px; cursor: pointer; color: var(--muted); font-size: 13.5px; }
+.tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.tabpanel { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.tabpanel h3 { margin: 0; font-size: 14px; color: var(--ink); }
+.tabpanel p { margin: 0; }
+.tabpanel ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.tabpanel .note { font-size: 12px; color: var(--muted); }
+.tabpanel a.btn { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; }
+.tabpanel a.btn.primary, .tabpanel button.btn.primary { color: var(--accent-ink); }
+.tabpanel .inline-link { color: var(--accent); }
+.dlg-msg { font-size: 12.5px; min-height: 1.2em; color: var(--muted); }
+.dlg-msg.err { color: var(--warn); }
+.key-form { display: flex; gap: 6px; flex-wrap: wrap; }
+.key-form input { flex: 1 1 200px; min-width: 0; border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); padding: 8px 10px; font-family: var(--font-mono); font-size: 12.5px; color: var(--ink); }
+.key-form input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.inline-link { color: var(--accent); }
+.ver-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; font-size: 13px; color: var(--ink-2); }
+.ver-list b { font-family: var(--font-mono); color: var(--ink); }
+.ver-list span { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.ver-list ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+.credit { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--rule); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.credit button { border: 1px solid var(--rule); background: var(--sheet); border-radius: 999px; padding: 3px 10px; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-2); cursor: pointer; }
+.credit button:hover { border-color: var(--accent); color: var(--ink); }
+.pin-row, .pdf-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.pin-row input, .pdf-row select { border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); padding: 5px 8px; color: var(--ink); }
+.pin-row input { width: 120px; }
+.viewport.dropping { outline: 3px dashed var(--accent); outline-offset: -10px; }
+
+.composer { display: flex; flex-direction: column; gap: 10px; }
+.composer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+textarea#prompt { width: 100%; min-height: 112px; resize: vertical; border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet);
+  padding: 10px 12px; line-height: 1.55; }
+textarea#prompt:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.btn { border: 1px solid var(--rule); background: var(--sheet); border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: 13px; }
+.btn:hover { border-color: var(--ink-2); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; padding-inline: 16px; }
+.btn.primary:hover { filter: brightness(1.07); }
+.kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-left: auto; }
+.attach-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; background: var(--accent-soft); border-radius: 6px; padding: 3px 4px 3px 8px; }
+.attach-chip img { width: 22px; height: 22px; object-fit: cover; border-radius: 3px; }
+.attach-chip button { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 0 4px; }
+
+.status { font-size: 13px; color: var(--muted); min-height: 1.5em; display: flex; gap: 8px; align-items: center; }
+.status.err { color: var(--warn); }
+.spinner { width: 12px; height: 12px; border: 2px solid var(--rule); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+.examples { display: flex; flex-direction: column; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px dashed var(--rule); background: none; border-radius: 6px; padding: 5px 9px; font-size: 12.5px; cursor: pointer; text-align: left; color: var(--ink-2); }
+.chip:hover { border-style: solid; border-color: var(--accent); color: var(--ink); }
+
+.log { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.log ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rev { display: grid; grid-template-columns: 44px minmax(0,1fr); gap: 8px; width: 100%; text-align: left; border: 1px solid transparent; background: none;
+  border-radius: 8px; padding: 8px; cursor: pointer; }
+.rev:hover { background: var(--sheet); border-color: var(--rule); }
+.rev[aria-current="true"] { background: var(--accent-soft); border-color: transparent; }
+.rev .no { font-family: var(--font-mono); font-size: 12px; color: var(--accent); padding-top: 1px; }
+.rev .q { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.rev .s { font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+
+details.json { border-top: 1px solid var(--rule); padding-top: 12px; }
+details.json summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+details.json textarea { width: 100%; min-height: 220px; margin-top: 8px; font-family: var(--font-mono); font-size: 11.5px; border: 1px solid var(--rule);
+  border-radius: 8px; background: var(--sheet); padding: 8px; line-height: 1.45; }
+details.json .actions { margin-top: 8px; }
+
+/* ---------- canvas ---------- */
+.stage { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: var(--panel); border-bottom: 1px solid var(--rule);
+  padding-block: 8px; padding-left: 12px; padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+.toolbar .sep { width: 1px; height: 20px; background: var(--rule); margin-inline: 4px; }
+.tool { border: 1px solid transparent; background: none; border-radius: 6px; padding: 5px 9px; cursor: pointer; font-size: 13px; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; }
+.tool:hover { background: var(--sheet); border-color: var(--rule); color: var(--ink); }
+.tool[aria-pressed="true"] { color: var(--ink); background: var(--accent-soft); }
+.tool svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+.toolbar .grow { flex: 1; }
+.toolbar .exp-label { font-size: 12px; color: var(--muted); }
+
+.viewport { position: relative; flex: 1; min-height: 0; background: var(--sheet); overflow: hidden; touch-action: none; cursor: crosshair; }
+.viewport svg#cad { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.viewport.panning { cursor: grabbing; }
+
+.coords { position: absolute; left: 12px; bottom: 12px; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted);
+  background: color-mix(in srgb, var(--sheet) 85%, transparent); padding: 3px 8px; border: 1px solid var(--rule); border-radius: 4px;
+  font-variant-numeric: tabular-nums; pointer-events: none; }
+
+.titleblock { position: absolute; right: 12px; bottom: 12px; width: 300px; background: var(--sheet); border: 1.5px solid var(--ink);
+  display: grid; grid-template-columns: 1fr 1fr 1fr; font-size: 11px; pointer-events: none; }
+.titleblock > div { border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink); padding: 3px 7px; min-width: 0; }
+.titleblock > div:nth-child(3n) { border-right: 0; }
+.titleblock .k { font-size: 9px; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; display: block; }
+.titleblock .v { font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.titleblock .name { grid-column: 1 / -1; border-right: 0; }
+.titleblock .name .v { font-family: var(--font-ui); font-weight: 600; font-size: 15px; white-space: normal; text-wrap: balance; }
+.titleblock .notes { grid-column: 1 / -1; border-right: 0; border-bottom: 0; }
+.titleblock .notes .v { font-family: var(--font-ui); font-size: 11.5px; white-space: normal; }
+.titleblock .last { border-bottom: 0; }
+
+.busy-veil { position: absolute; inset: 0; background: color-mix(in srgb, var(--sheet) 55%, transparent); display: grid; place-items: center; pointer-events: none; }
+.busy-veil div { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 14px; display: flex; gap: 10px; align-items: center; font-size: 13px; }
+
+/* CAD layers (screen) */
+#cad .grid-minor { stroke: var(--grid); }
+#cad .grid-major { stroke: var(--grid-major); }
+#cad .ucs { stroke: var(--accent); }
+.L-outline, .L-thin, .L-hidden, .L-center, .L-dim { fill: none; }
+#cad .L-outline { stroke: var(--ink); }
+#cad .L-thin { stroke: var(--ink); }
+#cad .L-hidden { stroke: var(--ink-2); }
+#cad .L-center { stroke: var(--center); }
+#cad .L-dim { stroke: var(--dim); }
+#cad .arr { fill: var(--dim); stroke: none; }
+#cad text { stroke: none; font-family: var(--font-mono); }
+#cad text.T-dim { fill: var(--dim); }
+#cad text.T-text { fill: var(--ink); font-family: var(--font-ui); }
+#cad .hatch-line { stroke: var(--ink-2); }
+
+@media (max-width: 860px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; height: auto; }
+  .side { border-right: 0; border-bottom: 1px solid var(--rule); overflow: visible; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .stage { order: -1; }
+  .viewport { flex: none; height: 62vh; min-height: 340px; }
+  .titleblock { position: static; width: auto; margin: 0; border-width: 1px 0 0; }
+  .stage-foot { background: var(--sheet); }
+  .toolbar { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .toolbar .exp-label { display: none; }
+}
+</style>
+
+<dialog class="login" id="loginDlg" aria-labelledby="loginTitle">
+  <div class="dlg">
+    <div class="dlg-head">
+      <h2 id="loginTitle">로그인 옵션</h2>
+      <button type="button" class="dlg-close" id="loginClose" aria-label="닫기">×</button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabClaude" aria-selected="true" aria-controls="panelClaude">Claude 계정</button>
+      <button type="button" role="tab" id="tabKey" aria-selected="false" aria-controls="panelKey">Anthropic API 키</button>
+    </div>
+    <section class="tabpanel" id="panelClaude" role="tabpanel" aria-labelledby="tabClaude">
+      <div class="tabpanel" id="claudeElsewhere" hidden>
+        <h3>Claude 계정으로 쓰기</h3>
+        <p>이 화면은 내 컴퓨터에서 도는 로컬 버전이라 Anthropic API 키로 그려요. Claude 구독 계정으로 로그인해서 쓰려면 claude.ai 버전을 여세요. 로그인과 로그아웃은 claude.ai에서 해요.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://claude.ai/artifact/UbU1vtxRtp12hd7FMq8kV5" target="_blank" rel="noopener">Claude 계정으로 열기</a>
+          <a class="btn" href="https://claude.ai/logout" target="_blank" rel="noopener">Claude 로그아웃</a>
+        </div>
+      </div>
+      <div class="tabpanel" id="claudeHere">
+      <h3 id="dlgClaudeState">Claude 계정</h3>
+      <p id="dlgClaudeSub">이 화면에서는 보는 사람 본인의 Claude 계정으로 도면을 그려요. 사용량도 그 계정에서 나가요.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://claude.ai/login" target="_blank" rel="noopener">Claude 로그인</a>
+        <a class="btn" href="https://claude.ai/logout" target="_blank" rel="noopener">로그아웃</a>
+        <a class="btn" href="https://claude.ai/artifact/UbU1vtxRtp12hd7FMq8kV5" target="_blank" rel="noopener">앱 다시 열기</a>
+      </div>
+      <p class="note">로그인하거나 계정을 바꾼 뒤에는 ‘앱 다시 열기’로 새로 열어야 적용돼요.</p>
+      </div>
+    </section>
+    <section class="tabpanel" id="panelKey" role="tabpanel" aria-labelledby="tabKey" hidden>
+      <div class="tabpanel" id="keyLocal" hidden>
+        <h3>Anthropic API 키로 로그인</h3>
+        <p id="keyState">API 키를 넣으면 이 키로 도면을 그려요. 그리는 비용은 키 계정에서 나가요.</p>
+        <form class="key-form" id="keyForm" autocomplete="off">
+          <input id="keyInput" type="password" placeholder="sk-ant-…" spellcheck="false" aria-label="Anthropic API 키">
+          <button type="submit" class="btn primary" id="keySave">로그인</button>
+        </form>
+        <div class="actions">
+          <button type="button" class="btn" id="keyLogout" hidden>로그아웃 (키 지우기)</button>
+          <a class="btn" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">API 키 발급받기</a>
+        </div>
+        <p class="note">키는 이 브라우저에만 저장되고, 이 컴퓨터의 로컬 서버를 거쳐 Anthropic으로만 보내져요.</p>
+      </div>
+      <div class="tabpanel" id="keyRemote">
+      <h3>Anthropic API 키로 쓰기</h3>
+      <p>claude.ai 안의 이 화면은 보안 정책상 API 키로 Anthropic에 직접 연결할 수 없어요. API 키로 쓰려면 내 컴퓨터에서 도는 로컬 버전을 받아 실행하세요. 그 화면의 로그인 칸에 키를 넣으면 돼요.</p>
+      <ol>
+        <li>아래 ‘로컬 버전 받기’로 압축 파일을 받아 풀어요.</li>
+        <li>Windows는 <b>run-windows.bat</b>을 더블클릭, Mac은 터미널에서 <b>./run-mac-linux.sh</b>를 실행해요.</li>
+        <li>열린 화면의 ‘로그인 옵션 → Anthropic API 키’에 키(sk-ant-…)를 넣고 ‘로그인’을 눌러요. 로그아웃도 같은 곳에서 해요.</li>
+      </ol>
+      <div class="actions">
+        <button type="button" class="btn primary" id="getLocal">로컬 버전 받기 (.zip)</button>
+        <a class="btn" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">API 키 발급받기</a>
+      </div>
+      <p class="note">필요한 것: <a class="inline-link" href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a> (LTS). 키는 내 컴퓨터의 브라우저에만 저장되고, 그리는 비용은 키 계정에서 나가요.</p>
+      </div>
+      <div class="dlg-msg" id="dlgMsg" role="status"></div>
+    </section>
+  </div>
+</dialog>
+
+<dialog class="login" id="verDlg" aria-labelledby="verTitle">
+  <div class="dlg">
+    <div class="dlg-head">
+      <h2 id="verTitle">버전 정보</h2>
+      <button type="button" class="dlg-close" id="verClose" aria-label="닫기">×</button>
+    </div>
+    <p style="margin:0;font-size:13px;color:var(--muted)" id="verNow"></p>
+    <p style="margin:0;font-size:12.5px;color:var(--ink-2)">말로 CAD는 <a class="inline-link" href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GPL-3.0</a> 라이선스로 배포돼요.
+      DWG 읽기에 <a class="inline-link" href="https://www.gnu.org/software/libredwg/" target="_blank" rel="noopener">LibreDWG</a>
+      (<a class="inline-link" href="https://github.com/mlightcad/libredwg-web" target="_blank" rel="noopener">libredwg-web 0.8.2</a>, GPL-3.0)를 써요.
+      이 페이지의 코드와 ‘로컬 버전 받기’ 압축 파일이 말로 CAD의 소스예요.</p>
+    <ul class="ver-list" id="verList"></ul>
+  </div>
+</dialog>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <h1>말로 <span>CAD</span></h1>
+      <p>설명하면 치수까지 넣어 도면으로 그려 드려요</p>
+    </div>
+
+    <section class="acct" id="acct" data-state="checking" aria-live="polite" aria-label="Claude 계정 연결">
+      <div class="acct-head">
+        <span class="dot" aria-hidden="true"></span>
+        <div>
+          <div class="acct-title" id="acctTitle">Claude 계정 확인 중…</div>
+          <div class="acct-sub" id="acctSub">도면은 보는 사람 본인의 Claude 계정으로 그려요.</div>
+        </div>
+      </div>
+      <ol id="acctSteps" hidden></ol>
+      <div class="actions" id="acctActions" hidden></div>
+    </section>
+
+    <section class="composer" aria-label="도면 요청">
+      <div class="composer-head">
+        <span class="label">요청</span>
+        <div class="seg" role="group" aria-label="그리기 방식">
+          <button type="button" id="modeNew" aria-pressed="true">새로 그리기</button>
+          <button type="button" id="modeEdit" aria-pressed="false">이 도면 수정</button>
+        </div>
+      </div>
+      <textarea id="prompt" placeholder="예: 가로 200, 세로 100, 두께 8인 알루미늄 판. 가운데 지름 40 구멍, 네 모서리는 R10으로 둥글게. 정면도와 측면도로."></textarea>
+      <div class="actions">
+        <button type="button" class="btn primary" id="go">도면 그리기</button>
+        <button type="button" class="btn" id="stop" hidden>중단</button>
+        <button type="button" class="btn" id="attachBtn" hidden title="손으로 그린 스케치 사진을 함께 보낼 수 있어요">스케치 첨부</button>
+        <input type="file" id="attach" accept="image/*" hidden>
+        <span id="attachChip" class="attach-chip" hidden><img id="attachThumb" alt=""><span id="attachName"></span><button type="button" id="attachClear" aria-label="첨부 삭제">×</button></span>
+        <span class="kbd">Ctrl+Enter</span>
+      </div>
+      <div class="pdf-row" id="pdfRow" hidden>
+        <span id="pdfName"></span>
+        <label for="pdfPage">쪽</label>
+        <select id="pdfPage"></select>
+      </div>
+      <div class="pin-row" id="pinRow" hidden>
+        <label for="pin">접근 PIN</label>
+        <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+      </div>
+      <div class="status" id="status" role="status"></div>
+    </section>
+
+    <section class="examples">
+      <span class="label">이렇게 말해 보세요</span>
+      <div class="chips" id="chips"></div>
+    </section>
+
+    <section class="log">
+      <span class="label">작업 기록</span>
+      <ol id="revs"></ol>
+    </section>
+
+    <details class="json">
+      <summary>도면 데이터(JSON) 직접 고치기</summary>
+      <textarea id="jsonBox" spellcheck="false" aria-label="도면 데이터 JSON"></textarea>
+      <div class="actions">
+        <button type="button" class="btn" id="jsonApply">적용</button>
+        <span class="status" id="jsonStatus"></span>
+      </div>
+    </details>
+
+    <footer class="credit">
+      <span>Developed by Hae Woon Choi, 2026</span>
+      <button type="button" id="verBtn" title="버전 정보"></button>
+    </footer>
+  </aside>
+
+  <main class="stage">
+    <div class="toolbar" role="toolbar" aria-label="보기 도구">
+      <button type="button" class="tool" id="tOpen" title="DXF·DWG·PDF 도면 파일 열기 (화면에 끌어다 놓아도 돼요)">
+        <svg viewBox="0 0 16 16"><path d="M2 4.5V13h12V6H8L6.5 4.5z"/></svg>파일 열기</button>
+      <input type="file" id="openFile" accept=".dxf,.pdf,.dwg" hidden>
+      <span class="sep"></span>
+      <button type="button" class="tool" id="tFit" title="도면 전체 보기">
+        <svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>맞춤</button>
+      <button type="button" class="tool" id="tOut" title="축소" aria-label="축소"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M5 7h4M10.5 10.5 14 14"/></svg></button>
+      <button type="button" class="tool" id="tIn" title="확대" aria-label="확대"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M5 7h4M7 5v4M10.5 10.5 14 14"/></svg></button>
+      <span class="sep"></span>
+      <button type="button" class="tool" id="tGrid" aria-pressed="true">격자</button>
+      <button type="button" class="tool" id="tDims" aria-pressed="true">치수</button>
+      <span class="grow"></span>
+      <span class="exp-label">내보내기</span>
+      <button type="button" class="tool" id="xSvg">SVG</button>
+      <button type="button" class="tool" id="xPng">PNG</button>
+      <button type="button" class="tool" id="xDxf" title="AutoCAD용 DXF. 텍스트 파일로 저장되니 확장자를 .dxf로 바꿔 쓰세요">DXF</button>
+      <button type="button" class="tool" id="xJson">JSON</button>
+    </div>
+    <div class="viewport" id="vp">
+      <svg id="cad" xmlns="http://www.w3.org/2000/svg" aria-label="도면"></svg>
+      <div class="coords" id="coords">X 0.00  Y 0.00 mm</div>
+      <div class="busy-veil" id="veil" hidden><div><span class="spinner"></span><span id="veilText">도면을 그리는 중…</span></div></div>
+    </div>
+    <div class="stage-foot">
+      <div class="titleblock" id="tb"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+"use strict";
+const $ = (s) => document.querySelector(s);
+
+/* ================= 버전 정보 (코드를 고칠 때마다 맨 위에 추가) ================= */
+const APP_VERSION = "1.6.0";
+const CHANGELOG = [
+  ["1.6.0", "2026-11-19", ["DWG 파일 바로 열기 (LibreDWG, GPL-3.0)", "말로 CAD를 GPL-3.0 오픈소스로 배포 (버전 정보에 라이선스·소스 안내)", "로컬 버전 받기를 별도 파일로 바꿔 페이지를 가볍게"]],
+  ["1.5.0", "2026-11-19", ["파일 열기: DXF 도면을 바로 불러오고, PDF 도면은 Claude가 읽어 도면으로 옮겨 그림", "로그인 옵션에 Anthropic API 키 로그인/로그아웃 (로컬 버전)", "개발자 표기와 버전 정보 창 추가"]],
+  ["1.4.0", "2026-11-13", ["로그인 옵션 창 (Claude 계정 / API 키)", "로컬 버전 내려받기"]],
+  ["1.3.0", "2026-11-12", ["Claude 로그아웃·다른 계정으로 로그인 버튼", "로컬 버전: API 키 로그인/로그아웃"]],
+  ["1.2.0", "2026-11-12", ["Claude 계정 연결 안내 카드", "사이드바 겹침 수정"]],
+  ["1.1.0", "2026-10-19", ["로컬·Cloudflare 서버 버전 (Anthropic API 키로 그리기)"]],
+  ["1.0.0", "2026-10-18", ["첫 공개: 말로 도면 그리기, 확대·이동, SVG·PNG·DXF·JSON 내보내기, 스케치 첨부"]],
+];
+
+/* ================= sample drawing ================= */
+function sampleDrawing() {
+  const E = [];
+  const L = (x1, y1, x2, y2, layer = "outline") => E.push({ type: "line", x1, y1, x2, y2, layer });
+  E.push({ type: "rect", x: 0, y: 0, w: 120, h: 80, r: 6 });
+  const holes = [[15, 15], [105, 15], [15, 65], [105, 65]];
+  for (const [x, y] of holes) {
+    E.push({ type: "circle", cx: x, cy: y, r: 5 });
+    L(x - 8, y, x + 8, y, "center"); L(x, y - 8, x, y + 8, "center");
+  }
+  E.push({ type: "circle", cx: 60, cy: 40, r: 15 });
+  L(40, 40, 80, 40, "center"); L(60, 20, 60, 60, "center");
+  // side view
+  E.push({ type: "rect", x: 150, y: 0, w: 6, h: 80 });
+  for (const [a, b] of [[10, 20], [60, 70], [25, 55]]) { L(150, a, 156, a, "hidden"); L(150, b, 156, b, "hidden"); }
+  for (const y of [15, 65, 40]) L(146, y, 160, y, "center");
+  E.push({ type: "dim", dir: "h", x1: 0, y1: 0, x2: 120, y2: 0, at: -14 });
+  E.push({ type: "dim", dir: "v", x1: 0, y1: 0, x2: 0, y2: 80, at: -14 });
+  E.push({ type: "dim", dir: "h", x1: 0, y1: 80, x2: 15, y2: 65, at: 90 });
+  E.push({ type: "dim", dir: "h", x1: 15, y1: 65, x2: 105, y2: 65, at: 90 });
+  E.push({ type: "dim", dir: "v", x1: 120, y1: 0, x2: 105, y2: 15, at: 132 });
+  E.push({ type: "dim", dir: "v", x1: 105, y1: 15, x2: 105, y2: 65, at: 132 });
+  E.push({ type: "dim", dir: "h", x1: 150, y1: 80, x2: 156, y2: 80, at: 90 });
+  E.push({ type: "diameter", cx: 105, cy: 65, r: 5, angle: 40, text: "4×Ø10 관통" });
+  E.push({ type: "diameter", cx: 60, cy: 40, r: 15, angle: 225 });
+  E.push({ type: "radius", cx: 114, cy: 6, r: 6, angle: -45 });
+  E.push({ type: "text", x: 60, y: -30, text: "정면도", size: 4, align: "middle" });
+  E.push({ type: "text", x: 153, y: -30, text: "측면도", size: 4, align: "middle" });
+  return { title: "브래킷 플레이트", units: "mm", scale: "1:1", notes: ["재질 SS400, 두께 6", "지시 없는 모따기 C0.5"], summary: "120×80 판에 고정 구멍 4개와 중앙 구멍이 있는 예시 도면", entities: E };
+}
+
+const EXAMPLES = [
+  "가로 120, 세로 80, 두께 6 철판. 모서리에서 15mm 안쪽에 지름 10 구멍 4개, 가운데 지름 30 구멍. 정면도와 측면도.",
+  "4m × 3m 방 평면도. 벽 두께 150. 남쪽 벽 왼쪽에 900 여닫이문, 동쪽 벽 가운데 1200 창문.",
+  "바깥지름 60, 안지름 30, 두께 10 와셔. 정면도와 단면도(해칭 포함).",
+  "M10 육각 볼트, 길이 50. 측면도와 머리 쪽 정면도.",
+  "L자 앵글 브래킷: 다리 길이 50과 40, 폭 30, 두께 5. 3면도로.",
+];
+
+/* ================= state ================= */
+let drawing = sampleDrawing();
+const revs = [{ prompt: "예시 도면", summary: drawing.summary, drawing, example: true }];
+let cur = 0;
+let mode = "new";
+let showGrid = true, showDims = true;
+let view = { x0: 0, y0: 0, s: 1 };
+let sample = null, sampleImages = false, downloads = null;
+let ctl = null, attachFile = null;
+
+/* ================= helpers ================= */
+const n = (v, d = 0) => { const x = Number(v); return Number.isFinite(x) ? x : d; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = (v) => { const r = Math.round(v * 100) / 100; return String(r); };
+const f = (v) => (Math.round(v * 1000) / 1000).toString();
+const LAYERS = ["outline", "thin", "hidden", "center", "dim"];
+const TYPES = ["line", "rect", "circle", "arc", "polyline", "hatch", "text", "dim", "diameter", "radius"];
+const DEF_LAYER = { dim: "dim", diameter: "dim", radius: "dim", hatch: "thin", text: "text" };
+const layerOf = (e) => (LAYERS.includes(e.layer) ? e.layer : DEF_LAYER[e.type] || "outline");
+const isAnno = (e) => e.type === "dim" || e.type === "diameter" || e.type === "radius";
+
+function sanitize(d) {
+  if (!d || typeof d !== "object" || !Array.isArray(d.entities)) throw new Error("entities 배열이 없어요");
+  const entities = d.entities.filter((e) => e && TYPES.includes(e.type));
+  if (!entities.length) throw new Error("그릴 요소가 하나도 없어요");
+  return {
+    title: String(d.title || "제목 없는 도면").slice(0, 80),
+    units: String(d.units || "mm"),
+    scale: String(d.scale || "1:1"),
+    notes: Array.isArray(d.notes) ? d.notes.map(String).slice(0, 6) : [],
+    summary: d.summary ? String(d.summary) : "",
+    entities,
+  };
+}
+
+/* ================= geometry bounds & annotation scale ================= */
+function geomBounds(d) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (x, y) => { x = n(x); y = n(y); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
+  for (const e of d.entities) {
+    switch (e.type) {
+      case "line": add(e.x1, e.y1); add(e.x2, e.y2); break;
+      case "rect": add(e.x, e.y); add(n(e.x) + n(e.w), n(e.y) + n(e.h)); break;
+      case "circle": case "arc": add(n(e.cx) - n(e.r), n(e.cy) - n(e.r)); add(n(e.cx) + n(e.r), n(e.cy) + n(e.r)); break;
+      case "polyline": case "hatch": for (const p of e.points || []) add(p[0], p[1]); break;
+      case "text": add(e.x, e.y); break;
+    }
+  }
+  if (!Number.isFinite(x0)) { x0 = 0; y0 = 0; x1 = 100; y1 = 100; }
+  return { x0, y0, x1, y1 };
+}
+function annoSize(d) {
+  const b = geomBounds(d);
+  const ext = Math.max(b.x1 - b.x0, b.y1 - b.y0, 10);
+  return ext * 0.024;
+}
+
+/* ===== annotations exploded into primitives (CAD coords, y up) ===== */
+function arrow(tx, ty, dx, dy, A) { // tip at (tx,ty), (dx,dy) unit vector from tip toward the tail
+  const w = A * 0.17, bx = tx + dx * A, by = ty + dy * A;
+  return [[tx, ty], [bx - dy * w, by + dx * w], [bx + dy * w, by - dx * w]];
+}
+function annoPrims(e, T) {
+  const A = T * 0.9, gap = T * 0.45, over = T * 0.6;
+  const P = { lines: [], arrows: [], texts: [] };
+  if (e.type === "dim") {
+    const x1 = n(e.x1), y1 = n(e.y1), x2 = n(e.x2), y2 = n(e.y2);
+    let q1, q2, len;
+    const dir = e.dir === "h" || e.dir === "v" ? e.dir : "a";
+    if (dir === "h") {
+      const at = n(e.at, Math.max(y1, y2) + T * 3);
+      q1 = [x1, at]; q2 = [x2, at]; len = Math.abs(x2 - x1);
+      for (const [x, y] of [[x1, y1], [x2, y2]]) { const s = Math.sign(at - y) || 1; P.lines.push([x, y + s * gap, x, at + s * over]); }
+      if (x2 < x1) [q1, q2] = [q2, q1];
+    } else if (dir === "v") {
+      const at = n(e.at, Math.min(x1, x2) - T * 3);
+      q1 = [at, y1]; q2 = [at, y2]; len = Math.abs(y2 - y1);
+      for (const [x, y] of [[x1, y1], [x2, y2]]) { const s = Math.sign(at - x) || 1; P.lines.push([x + s * gap, y, at + s * over, y]); }
+      if (y2 < y1) [q1, q2] = [q2, q1];
+    } else {
+      len = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const ux = (x2 - x1) / len, uy = (y2 - y1) / len, nx = -uy, ny = ux, off = n(e.offset, T * 3), s = Math.sign(off) || 1;
+      q1 = [x1 + nx * off, y1 + ny * off]; q2 = [x2 + nx * off, y2 + ny * off];
+      P.lines.push([x1 + nx * s * gap, y1 + ny * s * gap, q1[0] + nx * s * over, q1[1] + ny * s * over]);
+      P.lines.push([x2 + nx * s * gap, y2 + ny * s * gap, q2[0] + nx * s * over, q2[1] + ny * s * over]);
+    }
+    const L = Math.hypot(q2[0] - q1[0], q2[1] - q1[1]) || 1e-9;
+    const ux = (q2[0] - q1[0]) / L, uy = (q2[1] - q1[1]) / L;
+    if (L > A * 2.6) {
+      P.lines.push([q1[0], q1[1], q2[0], q2[1]]);
+      P.arrows.push(arrow(q1[0], q1[1], ux, uy, A), arrow(q2[0], q2[1], -ux, -uy, A));
+    } else { // cramped: arrows outside pointing in
+      P.lines.push([q1[0] - ux * A * 2, q1[1] - uy * A * 2, q2[0] + ux * A * 2, q2[1] + uy * A * 2]);
+      P.arrows.push(arrow(q1[0], q1[1], -ux, -uy, A), arrow(q2[0], q2[1], ux, uy, A));
+    }
+    let th = Math.atan2(uy, ux) * 180 / Math.PI;
+    if (th > 90.01) th -= 180; else if (th <= -89.99) th += 180;
+    const r = th * Math.PI / 180, upx = -Math.sin(r), upy = Math.cos(r);
+    const mx = (q1[0] + q2[0]) / 2, my = (q1[1] + q2[1]) / 2;
+    const label = e.text != null ? String(e.text).replace("<>", fmt(len)) : fmt(len);
+    P.texts.push({ x: mx + upx * gap, y: my + upy * gap, rot: th, str: label, anchor: "middle", size: T });
+  } else {
+    const cx = n(e.cx), cy = n(e.cy), r = Math.max(n(e.r), 0), a = n(e.angle, 45) * Math.PI / 180;
+    const ux = Math.cos(a), uy = Math.sin(a);
+    const px = cx + ux * r, py = cy + uy * r;
+    const ex = px + ux * T * 2.6, ey = py + uy * T * 2.6;
+    const label = e.text != null
+      ? String(e.text).replace("<>", fmt(e.type === "diameter" ? r * 2 : r))
+      : (e.type === "diameter" ? "Ø" + fmt(r * 2) : "R" + fmt(r));
+    const sg = ux >= 0 ? 1 : -1, w = label.length * T * 0.62 + T * 0.6;
+    if (e.type === "diameter") {
+      P.lines.push([px, py, ex, ey]);
+      P.arrows.push(arrow(px, py, ux, uy, A));
+    } else {
+      P.lines.push([cx, cy, ex, ey]);
+      P.arrows.push(arrow(px, py, -ux, -uy, A));
+    }
+    P.lines.push([ex, ey, ex + sg * w, ey]);
+    P.texts.push({ x: ex + sg * T * 0.3, y: ey + gap, rot: 0, str: label, anchor: sg > 0 ? "start" : "end", size: T });
+  }
+  return P;
+}
+
+function fullBounds(d, T) {
+  const b = geomBounds(d);
+  const add = (x, y) => { b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y); };
+  for (const e of d.entities) if (isAnno(e)) {
+    const P = annoPrims(e, T);
+    for (const l of P.lines) { add(l[0], l[1]); add(l[2], l[3]); }
+    for (const t of P.texts) { add(t.x, t.y + T); add(t.x, t.y - T); }
+  }
+  return b;
+}
+
+/* ================= SVG rendering ================= */
+const PX = { outline: 1.7, thin: 0.7, hidden: 1.1, center: 0.7, dim: 0.75 };
+const DASH = { hidden: [5, 3], center: [16, 3, 3, 3] };
+function stroke(layer, k) {
+  let a = `class="L-${layer}" stroke-width="${f(PX[layer] * k)}"`;
+  if (DASH[layer]) a += ` stroke-dasharray="${DASH[layer].map((v) => f(v * k)).join(" ")}"`;
+  return a + ' stroke-linecap="round" stroke-linejoin="round"';
+}
+const pts = (arr) => arr.map((p) => f(n(p[0])) + "," + f(-n(p[1]))).join(" ");
+
+function renderEntities(d, k, T, dims) {
+  const out = [];
+  const hatchGap = T * 0.75;
+  out.push(`<defs><pattern id="hatch" patternUnits="userSpaceOnUse" width="${f(hatchGap)}" height="${f(hatchGap)}" patternTransform="rotate(45)">` +
+    `<line class="hatch-line" x1="0" y1="0" x2="0" y2="${f(hatchGap)}" stroke-width="${f(0.7 * k)}"/></pattern></defs>`);
+  // hatches first so outlines sit on top
+  for (const e of d.entities) if (e.type === "hatch" && Array.isArray(e.points))
+    out.push(`<polygon points="${pts(e.points)}" fill="url(#hatch)" stroke="none"/>`);
+  for (const e of d.entities) {
+    const ly = layerOf(e);
+    switch (e.type) {
+      case "line":
+        out.push(`<line x1="${f(n(e.x1))}" y1="${f(-n(e.y1))}" x2="${f(n(e.x2))}" y2="${f(-n(e.y2))}" ${stroke(ly, k)}/>`); break;
+      case "rect": {
+        const w = Math.abs(n(e.w)), h = Math.abs(n(e.h)), x = Math.min(n(e.x), n(e.x) + n(e.w)), y = Math.min(n(e.y), n(e.y) + n(e.h));
+        const r = Math.min(Math.max(n(e.r), 0), w / 2, h / 2);
+        out.push(`<rect x="${f(x)}" y="${f(-(y + h))}" width="${f(w)}" height="${f(h)}"${r ? ` rx="${f(r)}"` : ""} ${stroke(ly, k)}/>`); break;
+      }
+      case "circle":
+        out.push(`<circle cx="${f(n(e.cx))}" cy="${f(-n(e.cy))}" r="${f(Math.abs(n(e.r)))}" ${stroke(ly, k)}/>`); break;
+      case "arc": {
+        const cx = n(e.cx), cy = n(e.cy), r = Math.abs(n(e.r)), s = n(e.start), en = n(e.end, 90);
+        const sweep = ((en - s) % 360 + 360) % 360 || 360;
+        if (sweep >= 359.999) { out.push(`<circle cx="${f(cx)}" cy="${f(-cy)}" r="${f(r)}" ${stroke(ly, k)}/>`); break; }
+        const a0 = s * Math.PI / 180, a1 = en * Math.PI / 180;
+        out.push(`<path d="M${f(cx + r * Math.cos(a0))} ${f(-(cy + r * Math.sin(a0)))} A${f(r)} ${f(r)} 0 ${sweep > 180 ? 1 : 0} 0 ${f(cx + r * Math.cos(a1))} ${f(-(cy + r * Math.sin(a1)))}" ${stroke(ly, k)}/>`);
+        break;
+      }
+      case "polyline":
+        if (Array.isArray(e.points) && e.points.length > 1)
+          out.push(`<${e.closed ? "polygon" : "polyline"} points="${pts(e.points)}" ${stroke(ly, k)}/>`);
+        break;
+      case "text": {
+        const size = n(e.size, T), x = n(e.x), y = -n(e.y), rot = n(e.rot);
+        const anchor = ["start", "middle", "end"].includes(e.align) ? e.align : "start";
+        out.push(`<text class="T-text" x="${f(x)}" y="${f(y)}" font-size="${f(size)}" text-anchor="${anchor}"${rot ? ` transform="rotate(${f(-rot)} ${f(x)} ${f(y)})"` : ""}>${esc(e.text ?? "")}</text>`);
+        break;
+      }
+      default:
+        if (isAnno(e) && dims) {
+          const P = annoPrims(e, T);
+          for (const l of P.lines) out.push(`<line x1="${f(l[0])}" y1="${f(-l[1])}" x2="${f(l[2])}" y2="${f(-l[3])}" ${stroke("dim", k)}/>`);
+          for (const a of P.arrows) out.push(`<polygon class="arr" points="${pts(a)}"/>`);
+          for (const t of P.texts) out.push(`<text class="T-dim" x="${f(t.x)}" y="${f(-t.y)}" font-size="${f(t.size)}" text-anchor="${t.anchor}"${t.rot ? ` transform="rotate(${f(-t.rot)} ${f(t.x)} ${f(-t.y)})"` : ""}>${esc(t.str)}</text>`);
+        }
+    }
+  }
+  return out.join("");
+}
+
+const svg = $("#cad"), vp = $("#vp");
+function size() { const r = vp.getBoundingClientRect(); return { w: Math.max(r.width, 1), h: Math.max(r.height, 1) }; }
+
+function niceStep(min) {
+  const p = Math.pow(10, Math.floor(Math.log10(min)));
+  for (const m of [1, 2, 5, 10]) if (m * p >= min) return m * p;
+  return 10 * p;
+}
+function renderGrid(W, H) {
+  const k = 1 / view.s, step = niceStep(14 * k), major = step * 5;
+  const xa = view.x0, xb = view.x0 + W * k, ya = view.y0, yb = view.y0 + H * k;
+  let mi = "", ma = "";
+  for (let x = Math.ceil(xa / step) * step; x <= xb; x += step) {
+    const seg = `M${f(x)} ${f(ya)}V${f(yb)}`;
+    if (Math.abs(x / major - Math.round(x / major)) < 1e-6) ma += seg; else mi += seg;
+  }
+  for (let y = Math.ceil(ya / step) * step; y <= yb; y += step) {
+    const seg = `M${f(xa)} ${f(y)}H${f(xb)}`;
+    if (Math.abs(y / major - Math.round(y / major)) < 1e-6) ma += seg; else mi += seg;
+  }
+  const u = 26 * k;
+  return `<path class="grid-minor" d="${mi}" stroke-width="${f(k)}" fill="none"/><path class="grid-major" d="${ma}" stroke-width="${f(k)}" fill="none"/>` +
+    `<path class="ucs" d="M0 0H${f(u)}M0 0V${f(-u)}" stroke-width="${f(1.2 * k)}" fill="none"/>`;
+}
+
+function render() {
+  const { w, h } = size();
+  const k = 1 / view.s, T = annoSize(drawing);
+  svg.setAttribute("viewBox", `${f(view.x0)} ${f(view.y0)} ${f(w * k)} ${f(h * k)}`);
+  svg.innerHTML = (showGrid ? renderGrid(w, h) : "") + renderEntities(drawing, k, T, showDims);
+}
+
+function fit() {
+  const { w, h } = size();
+  const T = annoSize(drawing), b = fullBounds(drawing, T);
+  const bw = Math.max(b.x1 - b.x0, 1), bh = Math.max(b.y1 - b.y0, 1);
+  const narrow = matchMedia("(max-width: 860px)").matches;
+  const padR = narrow ? 24 : 330, padB = narrow ? 24 : 140, pad = 32;  // keep clear of the title block on desktop
+  const availW = Math.max(w - pad - padR, w * 0.45), availH = Math.max(h - pad - padB, h * 0.5);
+  view.s = Math.min(availW / bw, availH / bh);
+  const k = 1 / view.s;
+  view.x0 = b.x0 - (pad + (availW - bw * view.s) / 2) * k;
+  view.y0 = -b.y1 - (pad + (availH - bh * view.s) / 2) * k;
+  render();
+}
+
+function zoomAt(px, py, factor) {
+  const k = 1 / view.s, wx = view.x0 + px * k, wy = view.y0 + py * k;
+  view.s = Math.min(Math.max(view.s * factor, 1e-4), 1e5);
+  const k2 = 1 / view.s;
+  view.x0 = wx - px * k2; view.y0 = wy - py * k2;
+  render();
+}
+
+/* ================= pan / zoom ================= */
+const ptrs = new Map();
+let pinch = null;
+vp.addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  const r = vp.getBoundingClientRect();
+  zoomAt(ev.clientX - r.left, ev.clientY - r.top, Math.exp(-ev.deltaY * 0.0015));
+}, { passive: false });
+vp.addEventListener("pointerdown", (ev) => {
+  vp.setPointerCapture(ev.pointerId);
+  ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+  vp.classList.add("panning");
+});
+vp.addEventListener("pointermove", (ev) => {
+  const r = vp.getBoundingClientRect();
+  const px = ev.clientX - r.left, py = ev.clientY - r.top, k = 1 / view.s;
+  $("#coords").textContent = `X ${(view.x0 + px * k).toFixed(2)}  Y ${(-(view.y0 + py * k)).toFixed(2)} ${drawing.units}`;
+  const prev = ptrs.get(ev.pointerId);
+  if (!prev) return;
+  if (ptrs.size === 1) {
+    view.x0 -= (ev.clientX - prev.x) * k; view.y0 -= (ev.clientY - prev.y) * k;
+    ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    render();
+  } else if (ptrs.size === 2) {
+    ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch) zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, d / pinch);
+    pinch = d;
+  }
+});
+const endPtr = (ev) => { ptrs.delete(ev.pointerId); pinch = null; if (!ptrs.size) vp.classList.remove("panning"); };
+vp.addEventListener("pointerup", endPtr);
+vp.addEventListener("pointercancel", endPtr);
+new ResizeObserver(() => fit()).observe(vp);
+
+$("#tFit").onclick = fit;
+$("#tIn").onclick = () => { const { w, h } = size(); zoomAt(w / 2, h / 2, 1.4); };
+$("#tOut").onclick = () => { const { w, h } = size(); zoomAt(w / 2, h / 2, 1 / 1.4); };
+$("#tGrid").onclick = (e) => { showGrid = !showGrid; e.currentTarget.setAttribute("aria-pressed", showGrid); render(); };
+$("#tDims").onclick = (e) => { showDims = !showDims; e.currentTarget.setAttribute("aria-pressed", showDims); render(); };
+
+/* ================= title block, history, JSON ================= */
+const today = new Date().toISOString().slice(0, 10).replace(/-/g, ".");
+function renderTitleBlock() {
+  const rev = revs[cur];
+  const cell = (k, v, cls = "") => `<div class="${cls}"><span class="k">${k}</span><span class="v">${esc(v)}</span></div>`;
+  $("#tb").innerHTML =
+    cell("도면명", drawing.title, "name") +
+    cell("척도", drawing.scale) + cell("단위", drawing.units) + cell("개정", rev.example ? "예시" : "REV " + cur) +
+    cell("작성일", today, drawing.notes.length ? "" : "last") + cell("요소", String(drawing.entities.length), drawing.notes.length ? "" : "last") + cell("작성", "말로 CAD v" + APP_VERSION, drawing.notes.length ? "" : "last") +
+    (drawing.notes.length ? cell("비고", drawing.notes.join(" · "), "notes") : "");
+}
+function renderRevs() {
+  $("#revs").innerHTML = revs.map((r, i) =>
+    `<li><button type="button" class="rev" data-i="${i}" aria-current="${i === cur}"><span class="no">${r.example ? "예시" : "R" + i}</span>` +
+    `<span><span class="q">${esc(r.prompt)}</span>${r.summary ? `<span class="s" style="display:block">${esc(r.summary)}</span>` : ""}</span></button></li>`
+  ).reverse().join("");
+}
+$("#revs").addEventListener("click", (ev) => {
+  const b = ev.target.closest(".rev"); if (!b) return;
+  cur = +b.dataset.i; drawing = revs[cur].drawing; refresh(true);
+});
+function refresh(refit) {
+  renderTitleBlock(); renderRevs();
+  $("#jsonBox").value = JSON.stringify(drawing, null, 1);
+  $("#modeEdit").disabled = false;
+  if (refit) fit(); else render();
+}
+$("#jsonApply").onclick = () => {
+  const st = $("#jsonStatus");
+  try {
+    const d = sanitize(JSON.parse($("#jsonBox").value));
+    drawing = d; revs.push({ prompt: "JSON 직접 수정", summary: "", drawing: d }); cur = revs.length - 1;
+    refresh(true); st.textContent = "적용했어요"; st.classList.remove("err");
+  } catch (e) { st.textContent = "JSON 오류: " + e.message; st.classList.add("err"); }
+};
+
+/* ================= modes, examples ================= */
+function setMode(m) { mode = m; $("#modeNew").setAttribute("aria-pressed", m === "new"); $("#modeEdit").setAttribute("aria-pressed", m === "edit"); }
+$("#modeNew").onclick = () => setMode("new");
+$("#modeEdit").onclick = () => setMode("edit");
+$("#chips").innerHTML = EXAMPLES.map((t, i) => `<button type="button" class="chip" data-i="${i}">${esc(t)}</button>`).join("");
+$("#chips").addEventListener("click", (ev) => {
+  const c = ev.target.closest(".chip"); if (!c) return;
+  $("#prompt").value = EXAMPLES[+c.dataset.i]; setMode("new"); $("#prompt").focus();
+});
+
+/* ================= Claude ================= */
+const RULES = `당신은 기계·건축 제도 엔진입니다. 사용자의 말(한국어일 수 있음)을 정확한 2D CAD 도면 데이터로 바꿉니다.
+반드시 JSON 객체 하나만 출력하세요. 설명 문장, 마크다운, 코드펜스 금지.
+
+형식:
+{"title": 도면명(짧게, 사용자 언어), "units":"mm", "scale":"1:1" 같은 권장 척도, "notes":[비고 0~4개, 짧게], "summary": 무엇을 그렸는지 한 문장(사용자 언어), "entities":[...]}
+
+좌표계: 단위 mm, X 오른쪽 +, Y 위쪽 +. 주 투상도(정면도/평면도)의 왼쪽 아래를 원점(0,0) 근처에 둡니다.
+
+entities 종류(layer는 선택: "outline" 외형선 기본, "thin" 가는선, "hidden" 숨은선, "center" 중심선, "dim" 치수):
+- {"type":"line","x1","y1","x2","y2","layer"}
+- {"type":"rect","x","y","w","h","r"(선택, 모서리 라운드 반지름)}  (x,y = 왼쪽 아래)
+- {"type":"circle","cx","cy","r"}
+- {"type":"arc","cx","cy","r","start","end"}  각도는 도(°), +X축 기준 반시계 방향, start에서 end까지 반시계로 그림
+- {"type":"polyline","points":[[x,y],...],"closed":true|false}
+- {"type":"hatch","points":[[x,y],...]}  단면 해칭 영역(외곽선은 따로 그려야 함)
+- {"type":"text","x","y","text","size"(mm, 선택),"align":"start|middle|end","rot"(도, 선택)}
+- {"type":"dim","dir":"h","x1","y1","x2","y2","at"}  수평 치수: 두 점의 X 거리, 치수선은 y=at
+- {"type":"dim","dir":"v","x1","y1","x2","y2","at"}  수직 치수: 두 점의 Y 거리, 치수선은 x=at
+- {"type":"dim","dir":"a","x1","y1","x2","y2","offset"}  경사 치수: 두 점 사이 거리, p1→p2 방향의 왼쪽으로 offset
+- {"type":"diameter","cx","cy","r","angle"} 지름 지시선(Ø 자동),  {"type":"radius","cx","cy","r","angle"} 반지름 지시선(R 자동)
+  dim/diameter/radius에 "text"를 주면 문구를 바꿉니다. "<>"는 측정값으로 바뀝니다(예: "4×Ø<> 관통").
+치수 문구와 화살표 크기는 화면에서 자동 계산되므로 지정하지 마세요.
+
+제도 규칙:
+- 사용자가 준 치수를 정확히 지킵니다. 빠진 치수는 상식적인 값으로 정하고 notes에 "가정: ..."으로 적습니다.
+- 입체 부품은 3각법: 정면도를 원점에, 평면도는 정면도 위, 우측면도는 정면도 오른쪽. 도면 사이 간격은 부품 크기의 30~50%로 치수가 들어갈 자리를 둡니다. 투상도끼리 위치·높이를 정확히 맞춥니다.
+- 안 보이는 모서리는 hidden, 구멍·축·대칭선은 center(외형보다 조금 길게). 각 원형 구멍에 십자 중심선을 넣습니다.
+- 전체 크기, 구멍 위치와 지름, 두께 등 제작에 필요한 치수를 넣되 중복은 피합니다. 치수선끼리 겹치지 않도록 at/offset을 외형에서 충분히(부품 크기의 10~15%) 떨어뜨리고, 여러 줄이면 계단식으로 간격을 둡니다.
+- 투상도 아래에 "정면도", "평면도" 같은 이름 text를 align "middle"로 둡니다(사용자 언어로).
+- 건축 평면도: 벽은 두께를 가진 안팎 외곽선(polyline closed 또는 rect 두 겹), 문은 개구부+문짝 line+여닫이 arc, 창은 벽 두께 안에 세 줄. 실명 text와 주요 치수를 넣습니다.
+- 숫자는 소수 2자리 이내. entities는 600개 이하.
+- "현재 도면"이 주어지면, 요청한 부분만 바꾸고 나머지는 그대로 유지한 전체 도면을 다시 출력합니다.`;
+
+const ERR = {
+  not_granted: "Claude 사용이 허용되지 않았어요. 페이지를 새로 열고 허용하면 쓸 수 있어요.",
+  rate_limited: "요청이 몰렸어요. 잠시 뒤에 다시 그려 주세요.",
+  prompt_too_large: "도면이 너무 커서 보낼 수 없어요. '새로 그리기'로 다시 시작해 보세요.",
+  invalid_json: "Claude가 도면 형식을 지키지 못했어요. 같은 요청으로 다시 그려 보세요.",
+  refused: "이 요청은 그릴 수 없다고 답했어요. 표현을 바꿔 보세요.",
+  session_expired: "로그인이 만료됐어요. 페이지를 새로 고친 뒤 다시 시도하세요.",
+  sampling_disabled: "이 계정에서는 Claude 호출이 꺼져 있어요.",
+  no_key: "API 키가 없어요. ‘로그인 옵션 → Anthropic API 키’에서 로그인해 주세요.",
+  bad_key: "API 키가 맞지 않아요. ‘로그인 옵션 → Anthropic API 키’에서 다시 로그인해 주세요.",
+  bad_pin: "접근 PIN이 맞지 않아요. 아래 칸에 PIN을 넣고 다시 그려 주세요.",
+  upstream: "Claude API에서 오류가 났어요. 잠시 뒤 다시 그려 보세요.",
+  too_large: "도면이나 첨부 이미지가 너무 커요. ‘새로 그리기’로 다시 시작하거나 작은 이미지를 써 보세요.",
+};
+function setStatus(msg, kind) {
+  const el = $("#status");
+  el.className = "status" + (kind === "err" ? " err" : "");
+  el.innerHTML = (kind === "busy" ? '<span class="spinner"></span>' : "") + `<span>${esc(msg)}</span>`;
+}
+
+async function generate() {
+  const text = $("#prompt").value.trim();
+  if (!text) { setStatus("무엇을 그릴지 적어 주세요.", "err"); $("#prompt").focus(); return; }
+  const local = localServer;
+  if (local && !userKey && !serverKey) { setStatus("먼저 로그인 옵션에서 Anthropic API 키로 로그인해 주세요.", "err"); openLogin("key"); return; }
+  if (!local && !sample) { setStatus("먼저 위의 안내대로 Claude 계정으로 로그인해 주세요.", "err"); pointToAccount(); return; }
+  const editing = mode === "edit";
+  if (editing && JSON.stringify(drawing).length > 150000) {
+    setStatus(`도면이 커서(요소 ${drawing.entities.length}개) Claude로 고치기 어려워요. ‘새로 그리기’로 그리거나 JSON에서 직접 고쳐 주세요.`, "err"); return;
+  }
+  let input = RULES + "\n\n";
+  if (editing) input += "현재 도면:\n" + JSON.stringify(drawing) + "\n\n수정 요청:\n" + text;
+  else input += "그릴 도면:\n" + text;
+  if (attachFile) input += "\n\n(첨부한 손스케치 이미지를 참고해 형상과 배치를 해석하세요. 글로 적은 치수가 스케치보다 우선합니다.)";
+
+  ctl = new AbortController();
+  $("#go").disabled = true; $("#stop").hidden = false; $("#veil").hidden = false;
+  $("#veilText").textContent = editing ? "도면을 고치는 중…" : "도면을 그리는 중…";
+  setStatus("Claude가 도면을 작성하고 있어요. 보통 20~60초 걸려요.", "busy");
+  try {
+    let d;
+    if (local) {
+      const body = { prompt: text, current: editing ? drawing : null };
+      if (attachFile) body.image = { media_type: attachFile.type || "image/png", data: await fileToBase64(attachFile) };
+      d = sanitize(await callDraw(body, ctl.signal));
+    } else {
+      const opts = { signal: ctl.signal, modelTier: "default" };
+      if (attachFile && sampleImages) opts.images = [attachFile];
+      d = sanitize(await sample.json(input, opts));
+    }
+    drawing = d;
+    revs.splice(cur + 1);
+    revs.push({ prompt: text, summary: d.summary, drawing: d, edited: editing });
+    cur = revs.length - 1;
+    refresh(true);
+    setMode("edit");
+    $("#prompt").value = "";
+    clearAttach();
+    setStatus(`${d.entities.length}개 요소로 그렸어요. 이어서 고칠 점을 말해 보세요.`);
+    if (!local && acctState !== "ready") checkAccount();
+  } catch (e) {
+    if (e && (e.code === "cancelled" || e.name === "AbortError")) setStatus("중단했어요.");
+    else if (e && e.code === "bad_pin") { $("#pinRow").hidden = false; $("#pin").focus(); setStatus(ERR.bad_pin, "err"); }
+    else setStatus((e && ERR[e.code]) || "도면을 만들지 못했어요: " + ((e && e.message) || "알 수 없는 오류"), "err");
+    if (e && e.code === "not_granted") { setAccount("denied"); pointToAccount(); }
+    else if (e && (e.code === "session_expired" || e.code === "sampling_disabled")) { checkAccount(); pointToAccount(); }
+    else if (local && e && (e.code === "no_key" || e.code === "bad_key")) { if (e.code === "bad_key" && userKey) clearKey(); renderLocalAccount(); openLogin("key"); }
+  } finally {
+    $("#go").disabled = false; $("#stop").hidden = true; $("#veil").hidden = true; ctl = null;
+  }
+}
+$("#go").onclick = generate;
+$("#stop").onclick = () => ctl && ctl.abort();
+$("#prompt").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); generate(); } });
+
+/* sketch attachment */
+let thumbURL = null;
+function clearAttach() { attachFile = null; $("#attach").value = ""; $("#attachChip").hidden = true; if (thumbURL) URL.revokeObjectURL(thumbURL); thumbURL = null; }
+$("#attachBtn").onclick = () => $("#attach").click();
+function setAttach(file) {
+  if (thumbURL) URL.revokeObjectURL(thumbURL);
+  attachFile = file; thumbURL = URL.createObjectURL(file);
+  $("#attachThumb").src = thumbURL; $("#attachName").textContent = file.name.length > 18 ? file.name.slice(0, 16) + "…" : file.name;
+  $("#attachChip").hidden = false;
+}
+$("#attach").onchange = () => { const file = $("#attach").files[0]; if (file) setAttach(file); };
+$("#attachClear").onclick = () => { clearAttach(); $("#pdfRow").hidden = true; };
+
+/* ================= export ================= */
+const EXPORT_CSS = `.L-outline,.L-thin,.L-hidden,.L-center,.L-dim{fill:none}.L-outline,.L-thin{stroke:#1b2830}.L-hidden{stroke:#4c5c65}.L-center{stroke:#b0512a}.L-dim{stroke:#0a6c7d}.arr{fill:#0a6c7d}.hatch-line{stroke:#4c5c65}text{font-family:"IBM Plex Mono",monospace}.T-dim{fill:#0a6c7d}.T-text{fill:#1b2830;font-family:"IBM Plex Sans KR","Malgun Gothic",sans-serif}`;
+function exportSVG(widthPx = 1600) {
+  const T = annoSize(drawing), b = fullBounds(drawing, T);
+  const m = T * 3, bw = b.x1 - b.x0 + 2 * m, bh = b.y1 - b.y0 + 2 * m;
+  const k = bw / widthPx, hPx = Math.round(bh / k);
+  const vb = `${f(b.x0 - m)} ${f(-b.y1 - m)} ${f(bw)} ${f(bh)}`;
+  return { w: widthPx, h: hPx, str: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${widthPx}" height="${hPx}"><style>${EXPORT_CSS}</style>` +
+    `<rect x="${f(b.x0 - m)}" y="${f(-b.y1 - m)}" width="${f(bw)}" height="${f(bh)}" fill="#ffffff"/>${renderEntities(drawing, k, T, showDims)}</svg>` };
+}
+function dxfText() {
+  const o = [];
+  const p = (...a) => { for (let i = 0; i < a.length; i += 2) o.push(String(a[i]), String(a[i + 1])); };
+  const COLOR = { outline: 7, thin: 8, hidden: 8, center: 1, dim: 4, text: 7 };
+  const LT = { hidden: "DASHED", center: "CENTER" };
+  const line = (x1, y1, x2, y2, ly) => { p(0, "LINE", 8, ly.toUpperCase(), 62, COLOR[ly]); if (LT[ly]) p(6, LT[ly]); p(10, f(x1), 20, f(y1), 30, 0, 11, f(x2), 21, f(y2), 31, 0); };
+  const text = (x, y, s, h, rot, anchor, ly) => {
+    const al = anchor === "middle" ? 1 : anchor === "end" ? 2 : 0;
+    p(0, "TEXT", 8, ly.toUpperCase(), 62, COLOR[ly], 10, f(x), 20, f(y), 30, 0, 40, f(h), 1, s);
+    if (rot) p(50, f(rot));
+    if (al) p(72, al, 11, f(x), 21, f(y), 31, 0);
+  };
+  p(0, "SECTION", 2, "HEADER", 9, "$ACADVER", 1, "AC1009", 9, "$INSUNITS", 70, 4, 0, "ENDSEC");
+  p(0, "SECTION", 2, "TABLES", 0, "TABLE", 2, "LTYPE", 70, 3);
+  p(0, "LTYPE", 2, "CONTINUOUS", 70, 0, 3, "Solid line", 72, 65, 73, 0, 40, 0);
+  p(0, "LTYPE", 2, "DASHED", 70, 0, 3, "Dashed", 72, 65, 73, 2, 40, 9.525, 49, 6.35, 49, -3.175);
+  p(0, "LTYPE", 2, "CENTER", 70, 0, 3, "Center", 72, 65, 73, 4, 40, 50.8, 49, 31.75, 49, -6.35, 49, 6.35, 49, -6.35);
+  p(0, "ENDTAB", 0, "TABLE", 2, "LAYER", 70, 6);
+  for (const ly of ["outline", "thin", "hidden", "center", "dim", "text"])
+    p(0, "LAYER", 2, ly.toUpperCase(), 70, 0, 62, COLOR[ly], 6, LT[ly] || "CONTINUOUS");
+  p(0, "ENDTAB", 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES");
+  const T = annoSize(drawing);
+  for (const e of drawing.entities) {
+    const ly = layerOf(e) === "text" ? "text" : layerOf(e);
+    switch (e.type) {
+      case "line": line(n(e.x1), n(e.y1), n(e.x2), n(e.y2), ly); break;
+      case "rect": {
+        const x = n(e.x), y = n(e.y), w = n(e.w), h = n(e.h);
+        line(x, y, x + w, y, ly); line(x + w, y, x + w, y + h, ly); line(x + w, y + h, x, y + h, ly); line(x, y + h, x, y, ly); break;
+      }
+      case "circle": p(0, "CIRCLE", 8, ly.toUpperCase(), 62, COLOR[ly]); if (LT[ly]) p(6, LT[ly]); p(10, f(n(e.cx)), 20, f(n(e.cy)), 30, 0, 40, f(Math.abs(n(e.r)))); break;
+      case "arc": p(0, "ARC", 8, ly.toUpperCase(), 62, COLOR[ly]); if (LT[ly]) p(6, LT[ly]); p(10, f(n(e.cx)), 20, f(n(e.cy)), 30, 0, 40, f(Math.abs(n(e.r))), 50, f(n(e.start)), 51, f(n(e.end, 90))); break;
+      case "polyline": case "hatch": {
+        const P = e.points || [];
+        for (let i = 0; i + 1 < P.length; i++) line(n(P[i][0]), n(P[i][1]), n(P[i + 1][0]), n(P[i + 1][1]), ly);
+        if ((e.closed || e.type === "hatch") && P.length > 2) line(n(P[P.length - 1][0]), n(P[P.length - 1][1]), n(P[0][0]), n(P[0][1]), ly);
+        break;
+      }
+      case "text": text(n(e.x), n(e.y), String(e.text ?? ""), n(e.size, T), n(e.rot), e.align, "text"); break;
+      default:
+        if (isAnno(e)) {
+          const P = annoPrims(e, T);
+          for (const l of P.lines) line(l[0], l[1], l[2], l[3], "dim");
+          for (const a of P.arrows) { line(a[0][0], a[0][1], a[1][0], a[1][1], "dim"); line(a[1][0], a[1][1], a[2][0], a[2][1], "dim"); line(a[2][0], a[2][1], a[0][0], a[0][1], "dim"); }
+          for (const t of P.texts) text(t.x, t.y, t.str, t.size, t.rot, t.anchor, "dim");
+        }
+    }
+  }
+  p(0, "ENDSEC", 0, "EOF");
+  return o.join("\r\n");
+}
+const fileBase = () => (drawing.title || "drawing").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60);
+async function save(filename, data, okMsg) {
+  if (!downloads && localServer) {
+    const blob = data instanceof Blob ? data : new Blob([data], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = filename.replace(/\.dxf\.txt$/, ".dxf"); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setStatus(okMsg.replace("DXF를 .txt로 저장했어요. 파일 이름 끝의 .txt를 지우면 CAD에서 열려요.", "DXF로 저장했어요.")); return;
+  }
+  if (!downloads) { setStatus("이 화면에서는 파일 저장을 쓸 수 없어요.", "err"); return; }
+  try { await downloads.save({ filename, data }); setStatus(okMsg); }
+  catch (e) { if (e && e.code !== "declined") setStatus("저장하지 못했어요: " + ((e && e.message) || e), "err"); }
+}
+$("#xSvg").onclick = () => save(fileBase() + ".svg", new Blob([exportSVG().str], { type: "image/svg+xml" }), "SVG로 저장했어요.");
+$("#xJson").onclick = () => save(fileBase() + ".json", JSON.stringify(drawing, null, 2), "JSON으로 저장했어요.");
+$("#xDxf").onclick = () => save(fileBase() + ".dxf.txt", dxfText(), "DXF를 .txt로 저장했어요. 파일 이름 끝의 .txt를 지우면 CAD에서 열려요.");
+$("#xPng").onclick = () => {
+  const ex = exportSVG(2400);
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas"); c.width = ex.w; c.height = ex.h;
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, ex.w, ex.h); g.drawImage(img, 0, 0, ex.w, ex.h);
+    c.toBlob((blob) => blob && save(fileBase() + ".png", blob, "PNG로 저장했어요."), "image/png");
+  };
+  img.onerror = () => setStatus("PNG를 만들지 못했어요. SVG로 저장해 보세요.", "err");
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(ex.str);
+};
+
+/* ================= Claude 계정 연결 ================= */
+const APP_URL = "https://claude.ai/artifact/UbU1vtxRtp12hd7FMq8kV5";
+const LOGIN_URL = "https://claude.ai/login";
+const LOGOUT_URL = "https://claude.ai/logout";
+const signedInActions = (actions) => actions.append(link(LOGOUT_URL, "로그아웃"), link(LOGIN_URL, "다른 계정으로 로그인"));
+let perms = null, userCap = null, viewerName = "", acctState = "checking";
+
+function pointToAccount() {
+  const card = $("#acct");
+  card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
+}
+function link(href, label, primary) {
+  const a = document.createElement("a");
+  a.className = "btn" + (primary ? " primary" : ""); a.href = href; a.target = "_blank"; a.rel = "noopener";
+  a.textContent = label; return a;
+}
+function button(label, primary, onClick) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "btn" + (primary ? " primary" : ""); b.textContent = label; b.onclick = onClick; return b;
+}
+function setAccount(state, extra) {
+  acctState = state;
+  const card = $("#acct"), title = $("#acctTitle"), sub = $("#acctSub"), steps = $("#acctSteps"), actions = $("#acctActions");
+  card.dataset.state = state;
+  steps.innerHTML = ""; actions.innerHTML = "";
+  const who = viewerName ? ` · ${viewerName}` : "";
+  const setSteps = (list) => { for (const t of list) { const li = document.createElement("li"); li.textContent = t; steps.appendChild(li); } };
+  if (state === "outside") {
+    title.textContent = "Claude 밖에서 열렸어요";
+    sub.textContent = "도면 그리기는 claude.ai에서 본인 Claude 계정으로 로그인해 열어야 쓸 수 있어요.";
+    actions.append(link(APP_URL, "claude.ai에서 열기", true));
+  } else if (state === "needs-login") {
+    title.textContent = "Claude 계정으로 로그인해 주세요";
+    sub.textContent = "도면은 보는 사람 본인의 Claude 계정으로 그리고, 사용량도 그 계정에서 나가요. 지금은 로그인 정보가 없어 예시 보기와 JSON 편집만 돼요.";
+    setSteps(["‘Claude 로그인’을 눌러 로그인하거나 가입해요.", "로그인한 브라우저에서 ‘앱 다시 열기’를 눌러요.", "처음 그릴 때 뜨는 허용 창에서 허용해요."]);
+    actions.append(link(LOGIN_URL, "Claude 로그인", true), link(APP_URL, "앱 다시 열기"));
+  } else if (state === "needs-consent") {
+    title.textContent = "로그인됨" + who;
+    sub.textContent = "처음 한 번만 이 앱이 내 Claude 계정을 쓰도록 허용해 주세요. 도면을 그릴 때마다 내 사용량에서 나가요.";
+    actions.append(button("Claude 사용 허용", true, async () => {
+      try { const r = await perms.request(["sample"]); applyPermission(r && r.sample); } catch (_) { checkAccount(); }
+    }));
+    signedInActions(actions);
+  } else if (state === "denied") {
+    title.textContent = "Claude 사용이 꺼져 있어요" + who;
+    sub.textContent = extra || "권한 설정에서 이 앱의 Claude 사용을 켜면 도면을 그릴 수 있어요.";
+    if (perms) actions.append(button("권한 설정 열기", true, async () => {
+      try { await perms.manage(); checkAccount(); }
+      catch (_) { setAccount("denied", "권한 창을 열지 못했어요. 화면 위 앱 메뉴의 ‘권한(Permissions)’에서 Claude 사용을 켜 주세요."); }
+    }));
+  } else if (state === "ready") {
+    title.textContent = "연결됨" + who;
+    sub.textContent = "이 계정으로 도면을 그려요. 사용량은 이 계정에서 나가요. 로그아웃하거나 계정을 바꾼 뒤에는 이 링크를 다시 열어 주세요.";
+    signedInActions(actions);
+  } else {
+    title.textContent = "Claude 계정 확인 중…";
+    sub.textContent = "도면은 보는 사람 본인의 Claude 계정으로 그려요.";
+  }
+  actions.append(button("로그인 옵션", false, () => openLogin("claude")));
+  useLocalPanels(false);
+  $("#dlgClaudeState").textContent = title.textContent;
+  steps.hidden = !steps.children.length;
+  actions.hidden = !actions.children.length;
+  $("#go").title = state === "ready" || state === "needs-consent" ? "" : "Claude 계정 연결이 필요해요";
+}
+function applyPermission(st) {
+  if (!sample) return setAccount("needs-login");
+  if (st === "granted") setAccount("ready");
+  else if (st === "denied") setAccount("denied");
+  else setAccount("needs-consent");          // "prompt", 또는 권한 정보를 알 수 없을 때(첫 그리기에서 물어봄)
+}
+async function checkAccount() {
+  if (!sample) return setAccount("needs-login");
+  let st = "prompt";
+  if (perms) { try { st = await perms.state("sample"); } catch (_) { st = "prompt"; } }
+  applyPermission(st);
+}
+
+/* ================= 로그인 옵션 창 ================= */
+const dlg = $("#loginDlg");
+function setTab(t) {
+  const claudeTab = t !== "key";
+  $("#tabClaude").setAttribute("aria-selected", claudeTab); $("#tabKey").setAttribute("aria-selected", !claudeTab);
+  $("#panelClaude").hidden = !claudeTab; $("#panelKey").hidden = claudeTab;
+}
+function openLogin(tab) {
+  setTab(tab); $("#dlgMsg").textContent = "";
+  if (typeof dlg.showModal === "function") { try { dlg.showModal(); return; } catch (_) {} }
+  dlg.setAttribute("open", "");
+}
+$("#loginClose").onclick = () => (typeof dlg.close === "function" ? dlg.close() : dlg.removeAttribute("open"));
+$("#tabClaude").onclick = () => setTab("claude");
+$("#tabKey").onclick = () => setTab("key");
+$("#getLocal").onclick = async () => {
+  const msg = $("#dlgMsg");
+  if (!downloads) { msg.className = "dlg-msg err"; msg.textContent = "이 화면에서는 파일을 받을 수 없어요. claude.ai에 로그인한 상태로 열어 주세요."; return; }
+  try {
+    msg.className = "dlg-msg"; msg.textContent = "압축 파일을 준비하는 중…";
+    const res = await fetch("malro-cad-local.zip.b64.txt");
+    if (!res.ok) throw new Error("파일을 찾지 못했어요 (" + res.status + ")");
+    const bin = atob((await res.text()).replace(/\s+/g, "")), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    await downloads.save({ filename: "malro-cad-local-v" + APP_VERSION + ".zip", data: new Blob([bytes], { type: "application/zip" }) });
+    msg.className = "dlg-msg"; msg.textContent = "받았어요. 압축을 풀고 실행 파일을 열어 주세요.";
+  } catch (e) {
+    if (e && e.code === "declined") return;
+    msg.className = "dlg-msg err"; msg.textContent = "파일을 받지 못했어요: " + ((e && e.message) || "알 수 없는 오류");
+  }
+};
+
+/* ================= 로컬 서버 + Anthropic API 키 로그인 ================= */
+let localServer = false, serverKey = false;
+const KEY_STORE = "malro-cad-api-key", PIN_STORE = "malro-cad-pin";
+let userKey = (() => { try { return localStorage.getItem(KEY_STORE) || ""; } catch (_) { return ""; } })();
+const maskKey = (k) => k.length > 12 ? k.slice(0, 7) + "…" + k.slice(-4) : "…";
+function clearKey() { userKey = ""; try { localStorage.removeItem(KEY_STORE); } catch (_) {} }
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1]);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+async function detectLocal() {
+  try {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), 2500);
+    const r = await fetch("api/status", { signal: c.signal, cache: "no-store" }); clearTimeout(t);
+    if (!r.ok) return false;
+    const st = await r.json();
+    if (typeof st.serverKey !== "boolean") return false;
+    serverKey = st.serverKey; return true;
+  } catch (_) { return false; }
+}
+async function callDraw(body, signal) {
+  const headers = { "content-type": "application/json", "x-app-pin": ($("#pin").value || "").trim() };
+  if (userKey) headers["x-anthropic-key"] = userKey;
+  const res = await fetch("api/draw", { method: "POST", signal, headers, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const err = new Error(data.message || "서버 오류 " + res.status); err.code = data.code; throw err; }
+  try { localStorage.setItem(PIN_STORE, ($("#pin").value || "").trim()); } catch (_) {}
+  return data.drawing;
+}
+function renderLocalAccount() {
+  const card = $("#acct"), title = $("#acctTitle"), sub = $("#acctSub"), actions = $("#acctActions");
+  acctState = userKey || serverKey ? "ready" : "needs-login";
+  card.dataset.state = acctState;
+  card.setAttribute("aria-label", "계정");
+  $("#acctSteps").hidden = true; actions.innerHTML = "";
+  if (userKey) { title.textContent = "API 키로 로그인됨"; sub.textContent = `${maskKey(userKey)} · 그리는 비용은 이 키 계정에서 나가요.`; }
+  else if (serverKey) { title.textContent = "기본 키 사용 중"; sub.textContent = "이 컴퓨터에 저장된 기본 API 키로 그려요. 로그인 옵션에서 내 키로 바꿀 수 있어요."; }
+  else { title.textContent = "로그인이 필요해요"; sub.textContent = "로그인 옵션에서 Anthropic API 키를 넣으면 도면을 그릴 수 있어요."; }
+  actions.append(button("로그인 옵션", !userKey && !serverKey, () => openLogin("key")));
+  if (userKey) actions.append(button("로그아웃", false, () => { clearKey(); renderLocalAccount(); setStatus("로그아웃했어요. 이 브라우저에서 키를 지웠어요."); }));
+  actions.hidden = false;
+  $("#keyState").textContent = userKey ? `지금 ${maskKey(userKey)} 키로 로그인돼 있어요. 다른 키를 넣으면 바뀌어요.`
+    : serverKey ? "지금은 이 컴퓨터의 기본 키로 그려요. 내 키를 넣으면 그 키를 대신 써요." : "API 키를 넣으면 이 키로 도면을 그려요. 그리는 비용은 키 계정에서 나가요.";
+  $("#keyLogout").hidden = !userKey;
+  $("#go").title = acctState === "ready" ? "" : "API 키 로그인이 필요해요";
+}
+function useLocalPanels(on) {
+  $("#keyLocal").hidden = !on; $("#keyRemote").hidden = on;
+  $("#claudeElsewhere").hidden = !on; $("#claudeHere").hidden = on;
+}
+$("#keyForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const msg = $("#dlgMsg"), k = $("#keyInput").value.trim();
+  const say = (t, err) => { msg.className = "dlg-msg" + (err ? " err" : ""); msg.textContent = t; };
+  if (!k) return say("API 키를 입력해 주세요.", true);
+  if (!/^sk-ant-/.test(k)) return say("Anthropic API 키는 sk-ant- 로 시작해요.", true);
+  $("#keySave").disabled = true; say("키를 확인하는 중…");
+  try {
+    const res = await fetch("api/check-key", { method: "POST", headers: { "x-anthropic-key": k } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return say(data.code === "bad_key" ? "키가 맞지 않아요. 다시 확인해 주세요." : (data.message || "키를 확인하지 못했어요."), true);
+    userKey = k; try { localStorage.setItem(KEY_STORE, k); } catch (_) {}
+    $("#keyInput").value = ""; renderLocalAccount();
+    say("로그인했어요. 이제 도면을 그릴 수 있어요.");
+  } catch (_) { say("로컬 서버에 연결하지 못했어요. 실행 창이 켜져 있는지 확인하세요.", true); }
+  finally { $("#keySave").disabled = false; }
+});
+$("#keyLogout").onclick = () => { clearKey(); renderLocalAccount(); const m = $("#dlgMsg"); m.className = "dlg-msg"; m.textContent = "로그아웃했어요. 이 브라우저에서 키를 지웠어요."; };
+
+/* ================= 파일 열기: DXF / PDF (DWG는 DXF로 저장해 열기) ================= */
+const DXU = { 0: "mm", 1: "in", 2: "ft", 4: "mm", 5: "cm", 6: "m" };
+function dxStr(t) {
+  return String(t).replace(/%%[cC]/g, "Ø").replace(/%%[dD]/g, "°").replace(/%%[pP]/g, "±").replace(/%%[uUoOkK]/g, "")
+    .replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+}
+function dxMtext(t) {
+  return dxStr(t).replace(/\\P/g, " ").replace(/\\S([^^;]*)\^([^;]*);/g, "$1/$2").replace(/\\[ACFHQTWfcp][^;]*;/g, "")
+    .replace(/\\[LlOoKk]/g, "").replace(/\\~/g, " ").replace(/[{}]/g, "").replace(/\\\\/g, "\\").replace(/\s+/g, " ").trim();
+}
+function dxDecode(buf) {
+  const head = new TextDecoder("latin1").decode(buf.slice(0, Math.min(buf.byteLength, 200000)));
+  const m = head.match(/\$DWGCODEPAGE\s*\r?\n\s*3\s*\r?\n\s*(\S+)/), ver = (head.match(/\$ACADVER\s*\r?\n\s*1\s*\r?\n\s*(AC\d+)/) || [])[1] || "";
+  const cp = m ? m[1].toUpperCase() : "";
+  const modern = ver >= "AC1021";
+  const enc = modern ? "utf-8" : cp === "ANSI_949" ? "euc-kr" : cp === "ANSI_932" ? "shift_jis" : cp === "ANSI_936" ? "gbk" : cp === "ANSI_950" ? "big5" : /ANSI_125\d/.test(cp) ? "windows-" + cp.slice(5) : "utf-8";
+  try { return new TextDecoder(enc).decode(buf); } catch (_) { return new TextDecoder("utf-8").decode(buf); }
+}
+function dxParse(text) {
+  const L = text.split(/\r\n|\r|\n/), P = [];
+  for (let i = 0; i + 1 < L.length; i += 2) { const c = parseInt(L[i], 10); if (!Number.isNaN(c)) P.push([c, L[i + 1]]); else { i--; } }
+  const out = { units: 0, layers: {}, blocks: {}, ents: [] };
+  let i = 0;
+  const atEnd = () => i >= P.length || (P[i][0] === 0 && P[i][1].trim() === "ENDSEC");
+  const read = () => { const type = P[i][1].trim(), g = []; i++; while (i < P.length && P[i][0] !== 0) { g.push(P[i]); i++; } return { type, g }; };
+  const push = (list, e) => {
+    const last = list[list.length - 1];
+    if (e.type === "VERTEX") { if (last && last.type === "POLYLINE" && !last.done) last.verts.push(e.g); return; }
+    if (e.type === "SEQEND") { if (last && last.type === "POLYLINE") last.done = true; return; }
+    if (e.type === "POLYLINE") e.verts = [];
+    list.push(e);
+  };
+  while (i < P.length) {
+    if (!(P[i][0] === 0 && P[i][1].trim() === "SECTION")) { i++; continue; }
+    const name = P[i + 1] ? P[i + 1][1].trim() : ""; i += 2;
+    if (name === "HEADER") {
+      while (!atEnd()) { if (P[i][0] === 9 && P[i][1].trim() === "$INSUNITS" && P[i + 1]) out.units = parseInt(P[i + 1][1], 10) || 0; i++; }
+    } else if (name === "TABLES") {
+      while (!atEnd()) { if (P[i][0] === 0) { const e = read(); if (e.type === "LAYER") out.layers[dxV(e.g, 2)] = (dxV(e.g, 6) || "").toUpperCase(); } else i++; }
+    } else if (name === "BLOCKS") {
+      let cur = null;
+      while (!atEnd()) {
+        if (P[i][0] !== 0) { i++; continue; }
+        const e = read();
+        if (e.type === "BLOCK") { cur = { bx: dxN(e.g, 10), by: dxN(e.g, 20), ents: [] }; out.blocks[dxV(e.g, 2)] = cur; }
+        else if (e.type === "ENDBLK") cur = null;
+        else if (cur) push(cur.ents, e);
+      }
+    } else if (name === "ENTITIES") {
+      while (!atEnd()) { if (P[i][0] === 0) push(out.ents, read()); else i++; }
+    } else { while (!atEnd()) i++; }
+    i++;
+  }
+  return out;
+}
+function dxV(g, c) { for (const [k, v] of g) if (k === c) return v.trim(); return null; }
+function dxN(g, c, d = 0) { const v = dxV(g, c); const x = v == null ? NaN : parseFloat(v); return Number.isFinite(x) ? x : d; }
+const dxMul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3], A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
+const dxApply = (M, x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
+function dxBulge(p1, p2, b) {
+  const th = 4 * Math.atan(b), dx = p2[0] - p1[0], dy = p2[1] - p1[1], c = Math.hypot(dx, dy);
+  if (c < 1e-12 || Math.abs(b) < 1e-9) return [];
+  const r = c / (2 * Math.sin(th / 2)), h = r * Math.cos(th / 2);
+  const cx = (p1[0] + p2[0]) / 2 - dy / c * h, cy = (p1[1] + p2[1]) / 2 + dx / c * h;
+  const a1 = Math.atan2(p1[1] - cy, p1[0] - cx), R = Math.abs(r), n = Math.max(4, Math.ceil(Math.abs(th) / (Math.PI / 18))), out = [];
+  for (let k = 1; k < n; k++) { const a = a1 + th * k / n; out.push([cx + R * Math.cos(a), cy + R * Math.sin(a)]); }
+  return out;
+}
+function dxToDrawing(dx, fileName) {
+  const E = [], skipped = {}, LIMIT = 30000;
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  const layerFor = (g, parentLayer, inDim) => {
+    if (inDim) return "dim";
+    let ly = dxV(g, 8) || "0"; if (ly === "0" && parentLayer) ly = parentLayer;
+    let lt = (dxV(g, 6) || "BYLAYER").toUpperCase(); if (lt === "BYLAYER" || lt === "BYBLOCK") lt = dx.layers[ly] || "";
+    const LY = ly.toUpperCase();
+    if (/HIDDEN|DASH/.test(lt) || /HIDDEN|숨은/.test(LY)) return "hidden";
+    if (/CENTER|CHAIN|DASHDOT|PHANTOM/.test(lt) || /CENTER|CEN|중심/.test(LY)) return "center";
+    if (/DIM|치수/.test(LY)) return "dim";
+    if (/HATCH|THIN|해치/.test(LY)) return "thin";
+    return "outline";
+  };
+  const add = (e) => { if (E.length < LIMIT) E.push(e); };
+  const poly = (pts, closed, layer, M) => { const q = pts.map(([x, y]) => dxApply(M, x, y).map(r3)); if (q.length > 1) add({ type: "polyline", points: q, closed, layer }); };
+  const ocs = (g, M) => (dxN(g, 230, 1) < 0 ? dxMul(M, [-1, 0, 0, 1, 0, 0]) : M);
+  const uniform = (M) => { const sx = Math.hypot(M[0], M[1]), sy = Math.hypot(M[2], M[3]); return Math.abs(sx - sy) < 1e-6 * Math.max(sx, 1e-9) && Math.abs(M[0] * M[2] + M[1] * M[3]) < 1e-6 * sx * sy ? sx : 0; };
+  const arcPts = (cx, cy, r, a0, a1) => { let sw = a1 - a0; while (sw <= 0) sw += 360; const n = Math.max(8, Math.ceil(sw / 5)), o = []; for (let k = 0; k <= n; k++) { const a = (a0 + sw * k / n) * Math.PI / 180; o.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return o; };
+  const walk = (list, M0, depth, parentLayer, inDim) => {
+    for (const e of list) {
+      if (E.length >= LIMIT) return;
+      const g = e.g, layer = layerFor(g, parentLayer, inDim);
+      const M = ocs(g, M0);
+      switch (e.type) {
+        case "LINE": { const a = dxApply(M0, dxN(g, 10), dxN(g, 20)), b = dxApply(M0, dxN(g, 11), dxN(g, 21));
+          add({ type: "line", x1: r3(a[0]), y1: r3(a[1]), x2: r3(b[0]), y2: r3(b[1]), layer }); break; }
+        case "CIRCLE": case "ARC": {
+          const cx = dxN(g, 10), cy = dxN(g, 20), r = dxN(g, 40), s = uniform(M);
+          const full = e.type === "CIRCLE";
+          if (s) {
+            const c = dxApply(M, cx, cy);
+            if (full) add({ type: "circle", cx: r3(c[0]), cy: r3(c[1]), r: r3(r * s), layer });
+            else {
+              const a0 = dxN(g, 50) * Math.PI / 180, a1 = dxN(g, 51) * Math.PI / 180;
+              const p0 = dxApply(M, cx + r * Math.cos(a0), cy + r * Math.sin(a0)), p1 = dxApply(M, cx + r * Math.cos(a1), cy + r * Math.sin(a1));
+              let s0 = Math.atan2(p0[1] - c[1], p0[0] - c[0]) * 180 / Math.PI, s1 = Math.atan2(p1[1] - c[1], p1[0] - c[0]) * 180 / Math.PI;
+              if (M[0] * M[3] - M[1] * M[2] < 0) [s0, s1] = [s1, s0];
+              add({ type: "arc", cx: r3(c[0]), cy: r3(c[1]), r: r3(r * s), start: r3(s0), end: r3(s1), layer });
+            }
+          } else poly(full ? arcPts(cx, cy, r, 0, 360) : arcPts(cx, cy, r, dxN(g, 50), dxN(g, 51)), full, layer, M);
+          break; }
+        case "LWPOLYLINE": {
+          const V = []; for (const [k, v] of g) { if (k === 10) V.push([parseFloat(v), 0, 0]); else if (k === 20 && V.length) V[V.length - 1][1] = parseFloat(v); else if (k === 42 && V.length) V[V.length - 1][2] = parseFloat(v); }
+          const closed = (dxN(g, 70) & 1) === 1, pts = [];
+          V.forEach((v, j) => { pts.push([v[0], v[1]]); const nx = V[j + 1] || (closed ? V[0] : null); if (nx && v[2]) pts.push(...dxBulge(v, nx, v[2])); });
+          poly(pts, closed, layer, M); break; }
+        case "POLYLINE": {
+          const fl = dxN(g, 70); if (fl & (16 | 64)) { skipped["3D 메쉬"] = (skipped["3D 메쉬"] || 0) + 1; break; }
+          const V = (e.verts || []).map((vg) => [dxN(vg, 10), dxN(vg, 20), dxN(vg, 42)]), closed = (fl & 1) === 1, pts = [];
+          V.forEach((v, j) => { pts.push([v[0], v[1]]); const nx = V[j + 1] || (closed ? V[0] : null); if (nx && v[2]) pts.push(...dxBulge(v, nx, v[2])); });
+          poly(pts, closed, (fl & 8) ? layer : layer, (fl & 8) ? M0 : M); break; }
+        case "SOLID": case "TRACE": case "3DFACE": {
+          const q = [[dxN(g, 10), dxN(g, 20)], [dxN(g, 11), dxN(g, 21)], [dxN(g, 13), dxN(g, 23)], [dxN(g, 12), dxN(g, 22)]];
+          poly(q, true, layer, e.type === "3DFACE" ? M0 : M); break; }
+        case "ELLIPSE": {
+          const cx = dxN(g, 10), cy = dxN(g, 20), mx = dxN(g, 11), my = dxN(g, 21), ra = dxN(g, 40, 1);
+          let t0 = dxN(g, 41, 0), t1 = dxN(g, 42, Math.PI * 2); if (t1 <= t0) t1 += Math.PI * 2;
+          const n = Math.max(16, Math.ceil((t1 - t0) / (Math.PI / 36))), pts = [];
+          for (let k = 0; k <= n; k++) { const t = t0 + (t1 - t0) * k / n; pts.push([cx + mx * Math.cos(t) - my * ra * Math.sin(t), cy + my * Math.cos(t) + mx * ra * Math.sin(t)]); }
+          poly(pts, false, layer, M0); break; }
+        case "SPLINE": {
+          const fit = [], ctl = [];
+          for (const [k, v] of g) { if (k === 11) fit.push([parseFloat(v), 0]); else if (k === 21 && fit.length) fit[fit.length - 1][1] = parseFloat(v);
+            else if (k === 10) ctl.push([parseFloat(v), 0]); else if (k === 20 && ctl.length) ctl[ctl.length - 1][1] = parseFloat(v); }
+          poly(fit.length > 1 ? fit : ctl, (dxN(g, 70) & 1) === 1, layer, M0); break; }
+        case "TEXT": case "ATTRIB": case "MTEXT": {
+          const isM = e.type === "MTEXT";
+          let raw = ""; if (isM) { for (const [k, v] of g) if (k === 3) raw += v; raw += dxV(g, 1) || ""; } else raw = dxV(g, 1) || "";
+          const str = isM ? dxMtext(raw) : dxStr(raw); if (!str) break;
+          const h = dxN(g, 40, 2.5), ha = isM ? 0 : dxN(g, 72), va = isM ? 0 : dxN(g, 73), at = isM ? dxN(g, 71, 1) : 0;
+          let x = dxN(g, 10), y = dxN(g, 20);
+          if (!isM && (ha || va) && dxV(g, 11) != null) { x = dxN(g, 11); y = dxN(g, 21); }
+          let rot = dxN(g, 50); if (isM && dxV(g, 11) != null) rot = Math.atan2(dxN(g, 21), dxN(g, 11)) * 180 / Math.PI;
+          if (isM && at) { const row = Math.ceil(at / 3), dy = row === 1 ? -h : row === 2 ? -h / 2 : 0; const rr = rot * Math.PI / 180; x += -Math.sin(rr) * dy; y += Math.cos(rr) * dy; }
+          const align = isM ? ([0, "start", "middle", "end"][((at - 1) % 3) + 1] || "start") : (ha === 1 || ha === 4 ? "middle" : ha === 2 ? "end" : "start");
+          const p = dxApply(M0, x, y), sc = Math.hypot(M0[2], M0[3]) || 1;
+          add({ type: "text", x: r3(p[0]), y: r3(p[1]), text: str.slice(0, 200), size: r3(h * sc), align, rot: r3(rot + Math.atan2(M0[1], M0[0]) * 180 / Math.PI), layer: "text" });
+          break; }
+        case "INSERT": case "DIMENSION": {
+          const blk = dx.blocks[dxV(g, 2)]; if (!blk || depth > 8) break;
+          if (e.type === "DIMENSION") { walk(blk.ents, M0, depth + 1, null, true); break; }
+          const sx = dxN(g, 41, 1), sy = dxN(g, 42, 1), ro = dxN(g, 50) * Math.PI / 180;
+          const nc = Math.max(1, dxN(g, 70, 1)), nr = Math.max(1, dxN(g, 71, 1)), cs = dxN(g, 44), rs = dxN(g, 45);
+          for (let ci = 0; ci < nc; ci++) for (let ri = 0; ri < nr; ri++) {
+            const ix = dxN(g, 10) + ci * cs * Math.cos(ro) - ri * rs * Math.sin(ro), iy = dxN(g, 20) + ci * cs * Math.sin(ro) + ri * rs * Math.cos(ro);
+            let B = [Math.cos(ro) * sx, Math.sin(ro) * sx, -Math.sin(ro) * sy, Math.cos(ro) * sy, ix, iy];
+            B = dxMul(B, [1, 0, 0, 1, -blk.bx, -blk.by]);
+            walk(blk.ents, dxMul(M, B), depth + 1, dxV(g, 8), inDim);
+          }
+          break; }
+        case "POINT": case "VIEWPORT": case "ATTDEF": case "SEQEND": case "VERTEX": break;
+        default: skipped[e.type] = (skipped[e.type] || 0) + 1;
+      }
+    }
+  };
+  walk(dx.ents, [1, 0, 0, 1, 0, 0], 0, null, false);
+  const notes = [`${fileName}에서 불러옴 · 요소 ${E.length}개`];
+  const sk = Object.entries(skipped).map(([k, v]) => `${k} ${v}`).join(", ");
+  if (sk) notes.push(`표시하지 못한 요소: ${sk}`);
+  if (E.length >= LIMIT) notes.push(`요소가 많아 앞쪽 ${LIMIT}개만 표시`);
+  return { title: fileName.replace(/\.[^.]+$/, ""), units: DXU[dx.units] || "mm", scale: "1:1", notes, summary: `${fileName} 파일을 열었어요`, entities: E };
+}
+function loadDrawing(d, name) {
+  if (!d.entities.length) throw new Error("그릴 수 있는 요소를 찾지 못했어요");
+  drawing = sanitize(d); revs.splice(cur + 1); revs.push({ prompt: "파일 열기: " + name, summary: d.notes.join(" · "), drawing }); cur = revs.length - 1;
+  refresh(true); setMode("edit"); $("#pdfRow").hidden = true;
+  setStatus(`${name}을 열었어요 (요소 ${drawing.entities.length}개). 고칠 점을 말하면 이어서 고칠 수 있어요.`);
+}
+async function openDxf(file) {
+  setStatus("DXF를 읽는 중…", "busy");
+  loadDrawing(dxToDrawing(dxParse(dxDecode(await file.arrayBuffer())), file.name), file.name);
+}
+
+/* ---- DWG: LibreDWG(libredwg-web, GPL-3.0)로 읽어 DXF와 같은 중간 형식으로 바꿈 ---- */
+let dwgLibP = null;
+function loadDwgLib() {
+  if (!dwgLibP) {
+    dwgLibP = (async () => { const mod = await import("./lib/dist/libredwg-web.js"); return { mod, inst: await mod.LibreDwg.create() }; })();
+    dwgLibP.catch(() => { dwgLibP = null; });
+  }
+  return dwgLibP;
+}
+function dwgToDx(db) {
+  const RAD = 180 / Math.PI, S = (v) => String(v ?? 0);
+  const conv = (e) => {
+    const g = [[8, e.layer || "0"], [6, e.lineType || "BYLAYER"]];
+    if (e.extrusionDirection && e.extrusionDirection.z < 0) g.push([230, "-1"]);
+    const P = (c, pt) => g.push([c, S(pt && pt.x)], [c + 10, S(pt && pt.y)]);
+    switch (e.type) {
+      case "LINE": P(10, e.startPoint); P(11, e.endPoint); break;
+      case "CIRCLE": P(10, e.center); g.push([40, S(e.radius)]); break;
+      case "ARC": P(10, e.center); g.push([40, S(e.radius)], [50, S(e.startAngle * RAD)], [51, S(e.endAngle * RAD)]); break;
+      case "LWPOLYLINE": g.push([70, S(e.flag)]); for (const v of e.vertices || []) g.push([10, S(v.x)], [20, S(v.y)], [42, S(v.bulge)]); break;
+      case "POLYLINE2D": case "POLYLINE3D":
+        g.push([70, S((e.flag || 0) | (e.type === "POLYLINE3D" ? 8 : 0))]);
+        return { type: "POLYLINE", g, done: true, verts: (e.vertices || []).map((v) => [[10, S(v.x)], [20, S(v.y)], [42, S(v.bulge)]]) };
+      case "TEXT": case "ATTRIB":
+        P(10, e.startPoint); if (e.endPoint) P(11, e.endPoint);
+        g.push([40, S(e.textHeight || 2.5)], [50, S((e.rotation || 0) * RAD)], [72, S(e.halign)], [73, S(e.valign)], [1, e.text || ""]); break;
+      case "MTEXT":
+        P(10, e.insertionPoint); g.push([40, S(e.textHeight || 2.5)], [71, S(e.attachmentPoint || 1)], [50, S((e.rotation || 0) * RAD)], [1, e.text || ""]);
+        if (e.direction && (e.direction.x || e.direction.y)) P(11, e.direction); break;
+      case "INSERT":
+        P(10, e.insertionPoint);
+        g.push([2, e.name || ""], [41, S(e.xScale ?? 1)], [42, S(e.yScale ?? 1)], [50, S((e.rotation || 0) * RAD)], [70, S(e.columnCount || 1)], [71, S(e.rowCount || 1)], [44, S(e.columnSpacing)], [45, S(e.rowSpacing)]); break;
+      case "DIMENSION": g.push([2, e.name || ""]); break;
+      case "SOLID": case "TRACE": P(10, e.corner1); P(11, e.corner2); P(12, e.corner3); P(13, e.corner4 || e.corner3); break;
+      case "ELLIPSE": P(10, e.center); P(11, e.majorAxisEndPoint); g.push([40, S(e.axisRatio)], [41, S(e.startAngle)], [42, S(e.endAngle)]); break;
+      case "SPLINE": g.push([70, S(e.flag)]); for (const q of e.fitPoints || []) g.push([11, S(q.x)], [21, S(q.y)]); for (const q of e.controlPoints || []) g.push([10, S(q.x)], [20, S(q.y)]); break;
+    }
+    return { type: e.type, g: g.map(([k, v]) => [k, typeof v === "string" ? v : (v == null || typeof v === "object") ? "" : String(v)]) };
+  };
+  const flatText = (a) => (a.text && typeof a.text === "object") ? Object.assign({}, a.text, { type: "ATTRIB", layer: a.layer, lineType: a.lineType, extrusionDirection: a.extrusionDirection }) : Object.assign({}, a, { type: "ATTRIB" });
+  const list = (ents) => { const out = []; for (const e of ents || []) { if (e.type === "ATTDEF") continue; out.push(conv(e.type === "ATTRIB" ? flatText(e) : e)); if (e.type === "INSERT") for (const a of e.attribs || []) out.push(conv(flatText(a))); } return out; };
+  const blocks = {}, layers = {};
+  for (const b of (db.tables && db.tables.BLOCK_RECORD && db.tables.BLOCK_RECORD.entries) || []) blocks[b.name] = { bx: (b.basePoint && b.basePoint.x) || 0, by: (b.basePoint && b.basePoint.y) || 0, ents: list(b.entities) };
+  for (const l of (db.tables && db.tables.LAYER && db.tables.LAYER.entries) || []) layers[l.name] = (l.lineType || "").toUpperCase();
+  let ents = db.entities || []; const model = ents.filter((e) => !e.isInPaperSpace); if (model.length) ents = model;
+  return { units: (db.header && db.header.INSUNITS) || 0, layers, blocks, ents: list(ents) };
+}
+async function openDwg(file) {
+  setStatus("DWG를 읽는 중… 처음 한 번은 읽기 도구(약 11MB)를 불러와서 조금 걸려요.", "busy");
+  let lib;
+  try { lib = await loadDwgLib(); } catch (_) { throw new Error("DWG 읽기 도구를 불러오지 못했어요. CAD에서 DXF로 저장해 열어 주세요"); }
+  const { mod, inst } = lib;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let db;
+  try {
+    const dwg = inst.dwg_read_data(bytes, mod.Dwg_File_Type.DWG);
+    if (!dwg) throw new Error("no data");
+    try { db = inst.convert(dwg); } finally { try { inst.dwg_free(dwg); } catch (_) {} }
+  } catch (e) {
+    dwgLibP = null; // 읽기 도구 내부 메모리가 깨졌을 수 있어 다음 파일은 새로 시작
+    throw new Error("이 DWG는 무료 읽기 도구(LibreDWG)가 아직 다루지 못하는 구조예요. CAD에서 DXF로 저장해 열어 주세요");
+  }
+  loadDrawing(dxToDrawing(dwgToDx(db), file.name), file.name);
+}
+
+const PDFJS_BASE = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+let pdfDoc = null, pdfName = "";
+function loadScript(src) {
+  return new Promise((resolve, reject) => { const sc = document.createElement("script"); sc.src = src; sc.onload = resolve; sc.onerror = () => reject(new Error("PDF 도구를 불러오지 못했어요")); document.head.appendChild(sc); });
+}
+async function pdfLib() {
+  if (!window.pdfjsLib) { await loadScript(PDFJS_BASE + "pdf.worker.min.js"); await loadScript(PDFJS_BASE + "pdf.min.js"); }
+  return window.pdfjsLib;
+}
+async function openPdf(file) {
+  setStatus("PDF를 읽는 중…", "busy");
+  const lib = await pdfLib();
+  pdfDoc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, useSystemFonts: true }).promise;
+  pdfName = file.name;
+  const sel = $("#pdfPage"); sel.innerHTML = "";
+  for (let k = 1; k <= pdfDoc.numPages; k++) { const o = document.createElement("option"); o.value = k; o.textContent = `${k} / ${pdfDoc.numPages}`; sel.appendChild(o); }
+  $("#pdfName").textContent = pdfName.length > 24 ? pdfName.slice(0, 22) + "…" : pdfName;
+  $("#pdfRow").hidden = false;
+  await usePdfPage(1);
+}
+async function usePdfPage(k) {
+  setStatus(`PDF ${k}쪽을 그림으로 만드는 중…`, "busy");
+  const page = await pdfDoc.getPage(k), v1 = page.getViewport({ scale: 1 });
+  const vp = page.getViewport({ scale: Math.min(2000 / Math.max(v1.width, v1.height), 4) });
+  const c = document.createElement("canvas"); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: g, viewport: vp }).promise;
+  const blob = await new Promise((res) => c.toBlob(res, "image/png"));
+  setAttach(new File([blob], pdfName.replace(/\.pdf$/i, "") + `-p${k}.png`, { type: "image/png" }));
+  $("#prompt").value = `첨부한 PDF 도면(${pdfName}, ${k}쪽)을 보이는 그대로 도면 데이터로 옮겨 그려줘. 외형, 숨은선, 중심선, 치수와 문자를 읽어서 넣고, 읽기 어려운 부분은 notes에 적어줘.`;
+  setMode("new");
+  const canSend = localServer || sampleImages;
+  setStatus(canSend ? `PDF ${k}쪽을 첨부했어요. ‘도면 그리기’를 누르면 Claude가 읽어서 옮겨 그려요.` : "PDF를 읽었지만, 이 화면에서는 이미지를 Claude에게 보낼 수 없어요. 로그인 상태를 확인해 주세요.", canSend ? "" : "err");
+}
+$("#pdfPage").onchange = () => usePdfPage(+$("#pdfPage").value).catch((e) => setStatus("PDF 쪽을 읽지 못했어요: " + e.message, "err"));
+
+async function openFile(file) {
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  try {
+    if (ext === "dxf") await openDxf(file);
+    else if (ext === "pdf") await openPdf(file);
+    else if (ext === "dwg") await openDwg(file);
+    else setStatus("DXF, DWG, PDF 파일을 열어 주세요.", "err");
+  } catch (e) { setStatus("파일을 열지 못했어요: " + ((e && e.message) || e), "err"); }
+}
+$("#tOpen").onclick = () => $("#openFile").click();
+$("#openFile").onchange = () => { const fl = $("#openFile").files[0]; $("#openFile").value = ""; if (fl) openFile(fl); };
+vp.addEventListener("dragover", (ev) => { if (ev.dataTransfer && [...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); vp.classList.add("dropping"); } });
+vp.addEventListener("dragleave", () => vp.classList.remove("dropping"));
+vp.addEventListener("drop", (ev) => { ev.preventDefault(); vp.classList.remove("dropping"); const fl = ev.dataTransfer.files[0]; if (fl) openFile(fl); });
+
+/* ================= 버전 정보 창 ================= */
+$("#verBtn").textContent = "v" + APP_VERSION;
+$("#verBtn").onclick = () => {
+  $("#verNow").textContent = `말로 CAD v${APP_VERSION} · Developed by Hae Woon Choi, 2026`;
+  const list = $("#verList"); list.innerHTML = "";
+  for (const [v, d, items] of CHANGELOG) {
+    const li = document.createElement("li"), b = document.createElement("b"), sp = document.createElement("span"), ul = document.createElement("ul");
+    b.textContent = "v" + v; sp.textContent = d;
+    for (const t of items) { const x = document.createElement("li"); x.textContent = t; ul.appendChild(x); }
+    li.append(b, sp, ul); list.appendChild(li);
+  }
+  const vd = $("#verDlg"); if (typeof vd.showModal === "function") { try { vd.showModal(); return; } catch (_) {} } vd.setAttribute("open", "");
+};
+$("#verClose").onclick = () => { const vd = $("#verDlg"); typeof vd.close === "function" ? vd.close() : vd.removeAttribute("open"); };
+
+/* ================= boot ================= */
+refresh(true);
+setStatus("예시 도면을 띄워 두었어요. 그리고 싶은 것을 말로 적어 보세요. DXF·DWG·PDF는 ‘파일 열기’로 불러올 수 있어요.");
+try { $("#pin").value = localStorage.getItem(PIN_STORE) || ""; if ($("#pin").value) $("#pinRow").hidden = false; } catch (_) {}
+detectLocal().then((isLocal) => {
+if (isLocal) {
+  localServer = true; useLocalPanels(true);
+  $("#attachBtn").hidden = false;
+  renderLocalAccount();
+} else if (window.claude && claude.use) {
+  Promise.all([
+    claude.use("sample"),
+    claude.use("permissions").catch(() => null),
+    claude.use("user").catch(() => null),
+  ]).then(async ([s, p, u]) => {
+    sample = s; perms = p; userCap = u;
+    if (u) { try { viewerName = (await u.me()).name || ""; } catch (_) { viewerName = ""; } }
+    if (s) {
+      try { const lim = await s.limits(); sampleImages = !!(lim && lim.images); } catch (_) { sampleImages = false; }
+      $("#attachBtn").hidden = !sampleImages;
+    }
+    checkAccount();
+  });
+  claude.use("downloads").then((d) => {
+    downloads = d;
+    if (!d) for (const id of ["#xSvg", "#xPng", "#xDxf", "#xJson"]) $(id).disabled = true;
+  });
+} else {
+  setAccount("outside");
+}
+});
+})();
+</script>
+
+</body></html>
